@@ -5,7 +5,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 
 import '../models/plugin.dart';
-import 'settings_service.dart';
+import 'store_service.dart';
 
 /// 插件目录服务：默认读取随包内置的 assets/catalog.json，也可以从本地服务器刷新。
 class CatalogService extends ChangeNotifier {
@@ -45,7 +45,7 @@ class CatalogService extends ChangeNotifier {
 
   Future<bool> _tryLoadRemote() async {
     try {
-      final base = await SettingsService.instance.getServerBase();
+      final base = StoreService.instance.serverBase;
       if (base.isEmpty) return false;
       final uri = Uri.parse('${base.replaceAll(RegExp(r'/+$'), '')}/market/catalog.json');
       final res = await http.get(uri).timeout(const Duration(seconds: 4));

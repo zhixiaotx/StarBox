@@ -24,7 +24,8 @@ function uniquePath(dir, filename) {
 }
 
 /**
- * 下载中心：统一管理插件通过 ctx.download 发起的任务，页面侧可查看进度、取消、打开文件。
+ * 下载中心：统一管理插件通过 ctx.download 发起的任务。
+ * 支持查看进度 / 暂停 / 继续 / 取消 / 重试 / 移除 / 清空已完成 / 清空全部。
  */
 class DownloadManager extends EventEmitter {
   constructor({ getRootDir, getDownloadDir }) {
@@ -84,33 +85,41 @@ class DownloadManager extends EventEmitter {
     }
     const id = `dl_${Date.now().toString(36)}_${++this.seq}`;
     const task = {
-      id,
-      url,
-      dir,
-      filename,
-      savePath: '',
-      received: 0,
-      total: 0,
-      speed: 0,
-      status: 'pending',
-      error: '',
+      id, url, dir, filename,
+      opts, hooks: hooks || {},
+      savePath: '', received: 0, total: 0, speed: 0,
+      status: 'pending', error: '',
       pluginName: opts.pluginName || '',
-      createdAt: Date.now(),
-      finishedAt: 0,
-      hooks,
+      createdAt: Date.now(), finishedAt: 0,
       controller: new AbortController(),
-      canceled: false,
-      lastEmit: 0,
-      lastBytes: 0,
-      lastTime: Date.now()
+      canceled: false, paused: false,
+      lastEmit: 0, lastBytes: 0, lastTime: Date.now()
     };
     this.tasks.set(id, task);
     this._emitUpdate();
-    this._run(task, opts).catch((err) => {
+    this._spawn(task);
+    return Promise.resolve(id);
+  }
+
+  _spawn(task) {
+    task.canceled = false;
+    task.paused = false;
+    task.controller = new AbortController();
+    task.received = 0;
+    task.total = 0;
+    task.speed = 0;
+    task.error = '';
+    task.savePath = '';
+    task.finishedAt = 0;
+    task.lastEmit = 0;
+    task.lastBytes = 0;
+    task.lastTime = Date.now();
+    task.status = 'pending';
+    this._emitUpdate();
+    this._run(task, task.opts).catch((err) => {
       if (task.canceled) return;
       this._fail(task, err && err.message ? err.message : String(err));
     });
-    return Promise.resolve(id);
   }
 
   async _run(task, opts) {
@@ -123,6 +132,8 @@ class DownloadManager extends EventEmitter {
         fs.copyFileSync(from, tmpPath);
         task.total = fs.statSync(tmpPath).size;
         task.received = task.total;
+        task.status = 'downloading';
+        this._emitUpdate();
       } else {
         const ses = opts.partition ? session.fromPartition(String(opts.partition)) : session.defaultSession;
         const res = await net.fetch(task.url, {
@@ -140,7 +151,6 @@ class DownloadManager extends EventEmitter {
         this._emitUpdate();
         stream = fs.createWriteStream(tmpPath);
         const reader = res.body.getReader();
-        const startAt = Date.now();
         for (;;) {
           if (task.canceled) break;
           const { done, value } = await reader.read();
@@ -165,17 +175,16 @@ class DownloadManager extends EventEmitter {
           await new Promise((r) => stream.end(r));
           stream = null;
           try { fs.rmSync(tmpPath, { force: true }); } catch (e) { /* ignore */ }
-          task.status = 'cancelled';
+          task.status = task.paused ? 'paused' : 'cancelled';
           task.speed = 0;
           task.finishedAt = Date.now();
           this._emitUpdate();
-          this._notifyHooks(task, 'complete');
+          if (!task.paused) this._notifyHooks(task, 'complete');
           return;
         }
         await new Promise((resolve, reject) => stream.end((err) => (err ? reject(err) : resolve())));
         stream = null;
         if (task.total <= 0) task.total = task.received;
-        void startAt;
       }
       const finalPath = uniquePath(task.dir, task.filename);
       fs.renameSync(tmpPath, finalPath);
@@ -191,11 +200,11 @@ class DownloadManager extends EventEmitter {
       if (stream) { try { stream.destroy(); } catch (e) { /* ignore */ } }
       try { fs.rmSync(tmpPath, { force: true }); } catch (e) { /* ignore */ }
       if (task.canceled || (err && (err.name === 'AbortError' || err.code === 'ERR_ABORTED'))) {
-        task.status = 'cancelled';
+        task.status = task.paused ? 'paused' : 'cancelled';
         task.speed = 0;
         task.finishedAt = Date.now();
         this._emitUpdate();
-        this._notifyHooks(task, 'complete');
+        if (!task.paused) this._notifyHooks(task, 'complete');
         return;
       }
       this._fail(task, err && err.message ? err.message : String(err));
@@ -211,12 +220,51 @@ class DownloadManager extends EventEmitter {
     this._notifyHooks(task, 'error');
   }
 
+  pause(id) {
+    const task = this.tasks.get(String(id || ''));
+    if (!task) return false;
+    if (task.status !== 'pending' && task.status !== 'downloading') return false;
+    task.paused = true;
+    task.canceled = true;
+    try { task.controller.abort(); } catch (e) { /* ignore */ }
+    return true;
+  }
+
+  resume(id) {
+    const task = this.tasks.get(String(id || ''));
+    if (!task || task.status !== 'paused') return false;
+    this._spawn(task);
+    return true;
+  }
+
+  retry(id) {
+    const task = this.tasks.get(String(id || ''));
+    if (!task) return false;
+    if (task.status === 'pending' || task.status === 'downloading' || task.status === 'completed') return false;
+    this._spawn(task);
+    return true;
+  }
+
   cancel(id) {
     const task = this.tasks.get(String(id || ''));
     if (!task) return false;
     if (task.status === 'completed' || task.status === 'error' || task.status === 'cancelled') return false;
     task.canceled = true;
+    task.paused = false;
     try { task.controller.abort(); } catch (e) { /* ignore */ }
+    return true;
+  }
+
+  remove(id) {
+    const key = String(id || '');
+    const task = this.tasks.get(key);
+    if (!task) return false;
+    if (task.status === 'pending' || task.status === 'downloading') {
+      task.canceled = true;
+      try { task.controller.abort(); } catch (e) { /* ignore */ }
+    }
+    this.tasks.delete(key);
+    this._emitUpdate();
     return true;
   }
 
@@ -224,6 +272,18 @@ class DownloadManager extends EventEmitter {
     for (const [id, task] of this.tasks) {
       if (task.status !== 'pending' && task.status !== 'downloading') this.tasks.delete(id);
     }
+    this._emitUpdate();
+    return this.list();
+  }
+
+  clearAll() {
+    for (const task of this.tasks.values()) {
+      if (task.status === 'pending' || task.status === 'downloading') {
+        task.canceled = true;
+        try { task.controller.abort(); } catch (e) { /* ignore */ }
+      }
+    }
+    this.tasks.clear();
     this._emitUpdate();
     return this.list();
   }

@@ -7,8 +7,9 @@
  *   PORT=9000 node apps/web/server.mjs
  *
  * 路由：
- *   /                -> apps/web 下的静态资源
- *   /market/*        -> ../../plugins 下的 catalog.json / icons / zpk
+ *   /                  -> apps/web 下的静态资源
+ *   /market/*          -> ../../plugins 下的 catalog.json / icons / zpk
+ *   /components/*      -> ../../components 下的 catalog.json / packages
  */
 
 import http from 'node:http';
@@ -19,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = __dirname;
 const PLUGINS_ROOT = path.resolve(__dirname, '..', '..', 'plugins');
+const COMPONENTS_ROOT = path.resolve(__dirname, '..', '..', 'components');
 const PORT = Number(process.env.PORT) || 8787;
 const HOST = process.env.HOST || '127.0.0.1';
 
@@ -35,11 +37,14 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
   '.zpk': 'application/zip',
+  '.exe': 'application/octet-stream',
+  '.bin': 'application/octet-stream',
   '.txt': 'text/plain; charset=utf-8'
 };
 
 function safeJoin(root, urlPath) {
-  const decoded = decodeURIComponent(urlPath.split('?')[0]);
+  let decoded;
+  try { decoded = decodeURIComponent(urlPath.split('?')[0]); } catch (e) { return ''; }
   const target = path.resolve(root, '.' + decoded);
   if (target !== root && !target.startsWith(root + path.sep)) return '';
   return target;
@@ -52,11 +57,13 @@ function sendFile(res, file, method) {
       res.end('404 Not Found');
       return;
     }
-    const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+    const ext = path.extname(file).toLowerCase();
+    const type = MIME[ext] || 'application/octet-stream';
+    const isCode = ['.html', '.css', '.js', '.mjs', '.json', '.webmanifest'].includes(ext);
     const headers = {
       'Content-Type': type,
       'Content-Length': stat.size,
-      'Cache-Control': file.endsWith('catalog.json') ? 'no-cache' : 'public, max-age=300',
+      'Cache-Control': isCode ? 'no-cache' : 'public, max-age=300',
       'X-Content-Type-Options': 'nosniff'
     };
     res.writeHead(200, headers);
@@ -90,9 +97,19 @@ const server = http.createServer((req, res) => {
     sendFile(res, file, method);
     return;
   }
+  if (url.pathname === '/components/catalog.json') {
+    sendFile(res, path.join(COMPONENTS_ROOT, 'catalog.json'), method);
+    return;
+  }
+  if (url.pathname.startsWith('/components/packages/')) {
+    const file = safeJoin(path.join(COMPONENTS_ROOT, 'packages'), url.pathname.slice('/components/packages'.length));
+    if (!file) { res.writeHead(400); res.end('Bad Request'); return; }
+    sendFile(res, file, method);
+    return;
+  }
   if (url.pathname === '/api/info') {
     const body = JSON.stringify({ name: '星匣工具箱网页版', version: '1.0.0', mode: 'web' });
-    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
     res.end(body);
     return;
   }
@@ -105,5 +122,6 @@ const server = http.createServer((req, res) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`星匣工具箱网页版已启动：http://${HOST}:${PORT}`);
-  console.log(`插件市场目录：${PLUGINS_ROOT}`);
+  console.log(`插件目录：${PLUGINS_ROOT}`);
+  console.log(`组件目录：${COMPONENTS_ROOT}`);
 });

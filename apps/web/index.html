@@ -4,156 +4,125 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0d14" />
-  <meta name="description" content="星匣工具箱网页版：插件市场下载、离线本地工具，可安装为 PWA。" />
-  <title>星匣工具箱 · 网页版</title>
+  <title>星匣工具箱</title>
   <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="icon" href="icons/favicon.png" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="web-extra.css" />
 </head>
 <body>
-  <header class="topnav">
-    <div class="topnav-inner">
-      <a class="brand" href="#home">
-        <img src="icons/favicon.png" alt="星匣工具箱" width="34" height="34" />
-        <span>
-          <b>星匣工具箱</b>
-          <small>StarBox Web</small>
-        </span>
-      </a>
+  <div class="app">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="34" height="34">
+            <defs>
+              <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#8b7bff" />
+                <stop offset="100%" stop-color="#22d3ee" />
+              </linearGradient>
+            </defs>
+            <rect x="5" y="11" width="38" height="31" rx="9" fill="none" stroke="url(#brandGrad)" stroke-width="3.2" />
+            <path d="M24 15.5l3.1 6.6 7.2.9-5.3 5 1.4 7.2L24 31.7l-6.4 3.5 1.4-7.2-5.3-5 7.2-.9z" fill="url(#brandGrad)" />
+            <circle cx="38" cy="11" r="2.4" fill="#22d3ee" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-name">星匣工具箱</div>
+          <div class="brand-sub">StarBox Web · PWA</div>
+        </div>
+        <button class="icon-btn web-sidebar-close" id="sidebarClose" title="关闭菜单">✕</button>
+      </div>
+
+      <div class="mode-switch" id="modeSwitch" role="tablist" aria-label="启动模式">
+        <button class="mode-switch-btn active" data-mode="keeper" type="button" role="tab">🗂️ 保持器</button>
+        <button class="mode-switch-btn" data-mode="plugins" type="button" role="tab">🧩 插件市场</button>
+      </div>
+
       <nav class="nav" id="nav">
-        <a href="#home" class="active">首页</a>
-        <a href="#market">插件市场</a>
-        <a href="#tools">本地工具</a>
-        <a href="#download">三端下载</a>
+        <div class="nav-group-title">工作台</div>
+        <button class="nav-item active" data-view="home"><span class="nav-ico">◆</span><span>首页</span></button>
+        <button class="nav-item" data-view="accounts" data-requires="keeper"><span class="nav-ico">🗂️</span><span>账号工作台</span><span class="nav-count" id="accountCount">0</span></button>
+        <button class="nav-item" data-view="apps"><span class="nav-ico">🧭</span><span>应用中心</span></button>
+
+        <div class="nav-group-title">插件与资源</div>
+        <button class="nav-item" data-view="market"><span class="nav-ico">🧩</span><span>插件中心</span><span class="nav-count" id="installedCount">0</span></button>
+        <button class="nav-item" data-view="components"><span class="nav-ico">⧉</span><span>组件中心</span><span class="nav-count" id="componentCount">0</span></button>
+        <button class="nav-item" data-view="downloads"><span class="nav-ico">↓</span><span>下载中心</span><span class="nav-count" id="downloadCount">0</span></button>
+        <button class="nav-item" data-view="tools"><span class="nav-ico">⚒</span><span>本地工具</span></button>
+
+        <div class="nav-group-title">账户与服务</div>
+        <button class="nav-item" data-view="profile"><span class="nav-ico">👤</span><span>个人中心</span><span class="nav-dot" id="memberDot" hidden></span></button>
+        <button class="nav-item" data-view="chat"><span class="nav-ico">💬</span><span>社区聊天室</span></button>
+        <button class="nav-item" data-view="notices"><span class="nav-ico">📣</span><span>公告与需求</span><span class="nav-count" id="noticeCount" hidden>0</span></button>
+        <button class="nav-item" data-view="settings"><span class="nav-ico">⚙</span><span>设置与诊断</span></button>
       </nav>
-      <button class="install-pwa" id="installPwa" hidden>安装到桌面</button>
-    </div>
-  </header>
 
-  <main>
-    <!-- 首页 -->
-    <section id="home" class="hero">
-      <div class="hero-inner">
-        <div class="hero-tag">STARBOX · 网页版 / PWA</div>
-        <h1>把好用的工具，收进同一个星匣</h1>
-        <p>在线浏览插件市场、下载星匣插件包（.zpk），或者直接使用离线本地工具。网页版无需安装，也可以一键添加到桌面。</p>
-        <div class="hero-actions">
-          <a class="btn primary lg" href="#market">浏览插件市场</a>
-          <a class="btn ghost lg" href="#tools">打开本地工具</a>
-        </div>
-        <div class="hero-stats" id="heroStats"></div>
-      </div>
-    </section>
-
-    <!-- 插件市场 -->
-    <section id="market" class="section">
-      <div class="section-head">
-        <div>
-          <h2>插件市场</h2>
-          <p class="section-desc">下载星匣插件包（.zpk）后，在星匣工具箱电脑端「从文件安装」即可使用。也可以在电脑端插件中心直接一键安装。</p>
+      <div class="sidebar-foot">
+        <div class="foot-card">
+          <div class="foot-title">网页端 · PWA 本地离线</div>
+          <div class="foot-desc">与电脑端、安卓端同一套功能矩阵，数据保存在当前浏览器</div>
         </div>
       </div>
-      <div class="toolbar">
-        <div class="search-box">
-          <span>⌕</span>
-          <input id="marketSearch" type="search" placeholder="搜索插件名称、描述或 ID…" autocomplete="off" />
-        </div>
-        <div class="chips" id="categoryChips"></div>
-      </div>
-      <div class="result-meta" id="marketMeta">正在加载插件列表…</div>
-      <div class="plugin-grid" id="marketGrid"></div>
-      <div class="empty" id="marketEmpty" hidden>
-        <div class="empty-ico">✦</div>
-        <div class="empty-title">没有找到匹配的插件</div>
-        <div class="empty-desc">换个关键词或分类试试</div>
-      </div>
-      <div class="pager" id="marketPager" hidden>
-        <button class="btn ghost sm" id="prevPage">上一页</button>
-        <span id="pageInfo"></span>
-        <button class="btn ghost sm" id="nextPage">下一页</button>
-      </div>
-    </section>
+    </aside>
+    <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
 
-    <!-- 本地工具 -->
-    <section id="tools" class="section">
-      <div class="section-head">
-        <div>
-          <h2>本地工具</h2>
-          <p class="section-desc">常用开发与文本处理工具，全部在浏览器本地完成，内容不会上传到任何服务器。</p>
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-title-wrap">
+          <button class="icon-btn web-menu-btn" id="sidebarOpen" title="打开菜单">☰</button>
+          <div>
+            <h1 id="pageTitle">首页</h1>
+            <p id="pageSubtitle" class="page-subtitle">星匣工具箱 · 网页端本地完整版</p>
+          </div>
         </div>
-      </div>
-      <div class="chips" id="toolTabs"></div>
-      <div class="tool-panel card" id="toolPanels"></div>
-    </section>
-
-    <!-- 三端下载 -->
-    <section id="download" class="section">
-      <div class="section-head">
-        <div>
-          <h2>三端统一下载</h2>
-          <p class="section-desc">星匣工具箱提供电脑端、网页端、安卓端，同一品牌与同一份插件目录。</p>
+        <div class="topbar-actions">
+          <button class="btn ghost sm" id="topAnnouncement" title="查看公告">📣 公告<span class="badge accent" id="topNoticeBadge" hidden style="margin-left:4px">0</span></button>
+          <button class="btn ghost sm" id="topRequest" title="提交软件需求">💡 提交需求</button>
+          <button class="btn ghost sm" id="topInstallPwa" title="安装到桌面" hidden>⬇ 安装应用</button>
+          <button class="btn ghost sm top-profile-btn" id="topProfile" title="个人中心">
+            <span class="avatar-dot" id="topAvatar">访</span>
+            <span id="topProfileName">未登录</span>
+          </button>
         </div>
-      </div>
-      <div class="platform-grid">
-        <article class="card platform-card">
-          <div class="platform-ico">▣</div>
-          <h3>电脑端 · Windows / macOS / Linux</h3>
-          <p>基于 Electron 的桌面宿主，内置插件运行时，可安装、打开、关闭、卸载插件；自带下载中心与本地工具。</p>
-          <ul>
-            <li>Windows 便携版：解压后运行 <b>星匣工具箱.exe</b></li>
-            <li>开发运行：<code>npm start</code>（需先 <code>npm install</code>）</li>
-          </ul>
-        </article>
-        <article class="card platform-card">
-          <div class="platform-ico">◆</div>
-          <h3>网页端 · PWA</h3>
-          <p>就是你正在使用的这个页面。支持安装到桌面、离线缓存应用外壳；插件市场列表与本地工具随时可用。</p>
-          <ul>
-            <li>浏览器地址栏右侧或页面右上角可「安装到桌面」</li>
-            <li>本地服务：<code>node apps/web/server.mjs</code></li>
-          </ul>
-        </article>
-        <article class="card platform-card">
-          <div class="platform-ico">▢</div>
-          <h3>安卓端 · Flutter</h3>
-          <p>基于 Flutter 的安卓应用：原生插件市场列表、插件包下载、本地工具 WebView、服务器地址配置。</p>
-          <ul>
-            <li>源码位于 <code>apps/android/</code></li>
-            <li>构建：<code>flutter pub get &amp;&amp; flutter build apk</code></li>
-          </ul>
-        </article>
-      </div>
-    </section>
-  </main>
+      </header>
 
-  <footer class="footer">
-    <div>星匣工具箱 · StarBox · 本地优先的插件化工具平台</div>
-    <div class="footer-sub">插件由本地加载运行，请只安装来源可信的插件包。依赖在线会员或旧云端接口的插件功能在离线环境下不可用。</div>
-  </footer>
-
-  <!-- 插件详情 -->
-  <div class="modal-backdrop" id="modalBackdrop" hidden>
-    <div class="modal card" role="dialog" aria-modal="true">
-      <button class="modal-close" id="modalClose">✕</button>
-      <div class="modal-head">
-        <div class="plugin-icon lg" id="modalIcon"></div>
-        <div>
-          <div class="modal-title" id="modalName"></div>
-          <div class="modal-sub" id="modalSub"></div>
-          <div class="badge-row" id="modalBadges"></div>
-        </div>
+      <div class="content" id="content">
+        <section class="view" data-view="home" hidden></section>
+        <section class="view" data-view="accounts" hidden></section>
+        <section class="view" data-view="apps" hidden></section>
+        <section class="view" data-view="market" hidden></section>
+        <section class="view" data-view="components" hidden></section>
+        <section class="view" data-view="downloads" hidden></section>
+        <section class="view" data-view="tools" hidden></section>
+        <section class="view" data-view="profile" hidden></section>
+        <section class="view" data-view="chat" hidden></section>
+        <section class="view" data-view="notices" hidden></section>
+        <section class="view" data-view="settings" hidden></section>
       </div>
-      <p class="modal-desc" id="modalDesc"></p>
-      <div class="kv" id="modalInfo"></div>
-      <div class="modal-foot">
-        <button class="btn ghost" id="modalCopyLink">复制下载链接</button>
-        <a class="btn primary" id="modalDownload" download>下载插件包 (.zpk)</a>
-      </div>
-    </div>
+    </main>
   </div>
 
+  <div class="web-pet" id="webPet" hidden>
+    <button class="web-pet-close" id="webPetClose" title="关闭宠物挂件">✕</button>
+    <div class="web-pet-emoji" id="webPetEmoji">⭐</div>
+    <div class="web-pet-name" id="webPetName">小星</div>
+  </div>
+
+  <div class="modal-backdrop" id="modalRoot" hidden>
+    <div class="modal" id="modalCard" role="dialog" aria-modal="true"></div>
+  </div>
   <div class="toasts" id="toasts"></div>
-  <script src="app.js"></script>
+
+  <script src="core.js"></script>
+  <script src="store.js"></script>
+  <script src="ui.js"></script>
+  <script src="download-manager.js"></script>
+  <script src="web-accounts.js"></script>
+  <script src="web-plugins.js"></script>
+  <script src="web-tools.js"></script>
+  <script src="web-system.js"></script>
+  <script src="web-app.js"></script>
 </body>
 </html>

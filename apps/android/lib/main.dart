@@ -3,9 +3,10 @@ import 'package:flutter/services.dart';
 
 import 'pages/root_shell.dart';
 import 'services/catalog_service.dart';
+import 'services/store_service.dart';
 import 'theme.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
@@ -13,7 +14,9 @@ void main() {
     systemNavigationBarColor: Color(0xFF0E111C),
     systemNavigationBarIconBrightness: Brightness.light,
   ));
-  // 先加载内置目录，随后在后台尝试从服务器刷新
+  // 恢复本地数据（账号、分组、个人中心、插件/组件记录、聊天、设置等）
+  await StoreService.instance.init();
+  // 先加载内置插件目录，随后在后台尝试从服务器刷新
   CatalogService.instance.load();
   runApp(const StarBoxApp());
 }

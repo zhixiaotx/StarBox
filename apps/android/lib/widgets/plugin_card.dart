@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/plugin.dart';
+import '../services/store_service.dart';
 import '../theme.dart';
 import 'plugin_icon.dart';
 
@@ -49,6 +50,10 @@ class PluginCard extends StatelessWidget {
                     if (plugin.featured) ...[
                       const SizedBox(width: 6),
                       const _Tag(text: '精选', color: Color(0xFFFCD34D), bg: Color(0x1AFBBF24)),
+                    ],
+                    if (StoreService.instance.isPluginInstalled(plugin.id)) ...[
+                      const SizedBox(width: 6),
+                      const _Tag(text: '已下载', color: Color(0xFF6EE7B7), bg: Color(0x1F34D399)),
                     ],
                     const Spacer(),
                     Text(

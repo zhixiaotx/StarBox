@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -7,31 +6,46 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/plugin.dart';
-import 'settings_service.dart';
+import 'store_service.dart';
 
+/// 统一下载任务：支持插件包（.zpk）与组件包，带进度、暂停、继续、重试、取消、移除。
 class DownloadTask {
-  final String pluginId;
+  final String id;
+  final String kind; // plugin / component
+  final String itemId;
   final String name;
   final String version;
   final String url;
+  final String filename;
+  final Map<String, dynamic> meta;
   double received;
   double total;
-  String status; // pending / downloading / completed / error
+  String status; // pending / downloading / paused / completed / cancelled / error
   String error;
   String savePath;
   int updatedAt;
+  int createdAt;
+  bool paused;
+  bool cancelled;
 
   DownloadTask({
-    required this.pluginId,
+    required this.id,
+    required this.kind,
+    required this.itemId,
     required this.name,
     required this.version,
     required this.url,
+    required this.filename,
+    this.meta = const {},
     this.received = 0,
     this.total = 0,
     this.status = 'pending',
     this.error = '',
     this.savePath = '',
     this.updatedAt = 0,
+    this.createdAt = 0,
+    this.paused = false,
+    this.cancelled = false,
   });
 
   double get percent {
@@ -41,93 +55,209 @@ class DownloadTask {
   }
 
   bool get active => status == 'pending' || status == 'downloading';
+  bool get unfinished => active || status == 'paused';
 
-  Map<String, dynamic> toRecord() => {
-        'pluginId': pluginId,
-        'name': name,
-        'version': version,
-        'path': savePath,
-        'size': received.toInt(),
-        'time': updatedAt,
-      };
+  String get sizeText {
+    String fmt(double v) {
+      if (v < 1024) return '${v.toStringAsFixed(0)} B';
+      if (v < 1024 * 1024) return '${(v / 1024).toStringAsFixed(1)} KB';
+      return '${(v / 1024 / 1024).toStringAsFixed(2)} MB';
+    }
+
+    if (total > 0) return '${fmt(received)} / ${fmt(total)}';
+    return received > 0 ? fmt(received) : '—';
+  }
 }
 
-/// 插件包下载管理：通过 HTTP 流式下载 .zpk 到应用文档目录并记录历史。
+/// 下载管理：HTTP 流式下载到应用文档目录，并写入本地插件/组件记录。
 class DownloadService extends ChangeNotifier {
   DownloadService._();
   static final DownloadService instance = DownloadService._();
 
   final Map<String, DownloadTask> tasks = {};
   final Map<String, http.Client> _clients = {};
-  List<Map<String, dynamic>> history = [];
-  bool _historyLoaded = false;
 
-  Future<void> ensureHistory() async {
-    if (_historyLoaded) return;
-    _historyLoaded = true;
-    history = await SettingsService.instance.getDownloadRecords();
-    notifyListeners();
-  }
+  List<DownloadTask> get all =>
+      tasks.values.toList()..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
-  List<DownloadTask> get all => tasks.values.toList()..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+  int get activeCount => tasks.values.where((t) => t.unfinished).length;
 
-  Future<Directory> downloadDir() async {
+  Future<Directory> _dir(String sub) async {
     final docs = await getApplicationDocumentsDirectory();
-    final dir = Directory('${docs.path}${Platform.pathSeparator}星匣工具箱${Platform.pathSeparator}zpk');
+    final dir = Directory(
+        '${docs.path}${Platform.pathSeparator}星匣工具箱${Platform.pathSeparator}$sub');
     if (!await dir.exists()) await dir.create(recursive: true);
     return dir;
   }
 
+  Future<Directory> pluginDir() => _dir('zpk');
+
+  Future<Directory> componentDir() => _dir('components');
+
+  String _base(String serverBase) => serverBase.trim().replaceAll(RegExp(r'/+$'), '');
+
   Future<void> start(PluginModel plugin, String serverBase) async {
-    final existing = tasks[plugin.id];
-    if (existing != null && existing.active) return;
-    final base = serverBase.trim().replaceAll(RegExp(r'/+$'), '');
-    if (base.isEmpty) {
-      _setError(plugin, '请先在「我的 → 服务器地址」设置插件服务器地址');
-      return;
-    }
-    final url = '$base/market/zpk/${plugin.packageName}';
-    final task = DownloadTask(
-      pluginId: plugin.id,
+    await startPlugin(
+      id: plugin.id,
       name: plugin.name,
       version: plugin.version,
-      url: url,
-      total: plugin.size.toDouble(),
-      updatedAt: DateTime.now().millisecondsSinceEpoch,
+      packageName: plugin.packageName,
+      size: plugin.size,
+      author: plugin.author,
+      categoryName: plugin.categoryName,
+      icon: plugin.icon,
+      serverBase: serverBase,
     );
-    tasks[plugin.id] = task;
+  }
+
+  Future<void> startPlugin({
+    required String id,
+    required String name,
+    required String version,
+    required String packageName,
+    required int size,
+    required String serverBase,
+    String author = '',
+    String categoryName = '',
+    String icon = '',
+  }) async {
+    final existing = tasks[id];
+    if (existing != null && existing.unfinished) return;
+    final base = _base(serverBase);
+    final task = DownloadTask(
+      id: id,
+      kind: 'plugin',
+      itemId: id,
+      name: name,
+      version: version,
+      url: base.isEmpty ? '' : '$base/market/zpk/$packageName',
+      filename: packageName,
+      total: size.toDouble(),
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
+      meta: {
+        'name': name,
+        'version': version,
+        'author': author,
+        'categoryName': categoryName,
+        'icon': icon,
+        'size': size,
+      },
+    );
+    if (base.isEmpty) {
+      task.status = 'error';
+      task.error = '请先在「设置与诊断」配置插件服务器地址';
+    }
+    tasks[id] = task;
+    notifyListeners();
+    if (task.url.isNotEmpty) _spawn(task);
+  }
+
+  Future<void> startComponent({
+    required String serverBase,
+    required Map<String, dynamic> component,
+    required Map<String, dynamic> versionInfo,
+  }) async {
+    final id = 'comp_${component['id']}';
+    final existing = tasks[id];
+    if (existing != null && existing.unfinished) return;
+    final base = _base(serverBase);
+    final pkg = (versionInfo['package'] ?? '').toString();
+    final executable = (versionInfo['executable'] ?? 'component.bin').toString();
+    final task = DownloadTask(
+      id: id,
+      kind: 'component',
+      itemId: '${component['id']}',
+      name: '${component['name'] ?? component['id']}',
+      version: '${versionInfo['version'] ?? ''}',
+      url: (base.isEmpty || pkg.isEmpty) ? '' : '$base/components/$pkg',
+      filename: executable.split('/').last,
+      total: ((versionInfo['size'] as num?)?.toDouble()) ?? 0,
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
+      meta: {
+        'name': '${component['name'] ?? component['id']}',
+        'version': '${versionInfo['version'] ?? ''}',
+        'executable': executable,
+        'size': (versionInfo['size'] as num?)?.toInt() ?? 0,
+        'sha256': '${versionInfo['sha256'] ?? ''}',
+      },
+    );
+    if (base.isEmpty) {
+      task.status = 'error';
+      task.error = '请先在「设置与诊断」配置插件服务器地址';
+    } else if (pkg.isEmpty) {
+      task.status = 'error';
+      task.error = '组件目录缺少下载路径';
+    }
+    tasks[id] = task;
+    notifyListeners();
+    if (task.url.isNotEmpty) _spawn(task);
+  }
+
+  Future<void> _spawn(DownloadTask task) async {
+    task.paused = false;
+    task.cancelled = false;
+    task.error = '';
+    task.received = 0;
+    task.status = 'pending';
+    task.updatedAt = DateTime.now().millisecondsSinceEpoch;
     notifyListeners();
 
     final client = http.Client();
-    _clients[plugin.id] = client;
+    _clients[task.id] = client;
     IOSink? sink;
     File? partFile;
     try {
       task.status = 'downloading';
       notifyListeners();
-      final req = http.Request('GET', Uri.parse(url));
-      final res = await client.send(req).timeout(const Duration(seconds: 20));
+      final req = http.Request('GET', Uri.parse(task.url));
+      final res = await client.send(req).timeout(const Duration(seconds: 25));
       if (res.statusCode != 200) throw HttpException('服务器返回 HTTP ${res.statusCode}');
       if (res.contentLength > 0) task.total = res.contentLength.toDouble();
-
-      final dir = await downloadDir();
-      final file = File('${dir.path}${Platform.pathSeparator}${plugin.packageName}');
+      final dir = task.kind == 'component' ? await componentDir() : await pluginDir();
+      final file = File('${dir.path}${Platform.pathSeparator}${task.filename}');
       partFile = File('${file.path}.part');
       sink = partFile.openWrite();
-      int lastNotify = 0;
+      var lastNotify = 0;
       await for (final chunk in res.stream) {
+        if (task.paused || task.cancelled) {
+          try {
+            await sink.flush();
+          } catch (_) {}
+          await sink.close();
+          sink = null;
+          try {
+            if (await partFile.exists()) await partFile.delete();
+          } catch (_) {}
+          partFile = null;
+          task.status = task.paused ? 'paused' : 'cancelled';
+          task.updatedAt = DateTime.now().millisecondsSinceEpoch;
+          notifyListeners();
+          return;
+        }
         sink.add(chunk);
         task.received += chunk.length;
-        final now = DateTime.now().millisecondsSinceEpoch;
-        if (now - lastNotify > 150) {
-          lastNotify = now;
-          task.updatedAt = now;
+        final nowMs = DateTime.now().millisecondsSinceEpoch;
+        if (nowMs - lastNotify > 150) {
+          lastNotify = nowMs;
+          task.updatedAt = nowMs;
           notifyListeners();
         }
       }
       await sink.flush();
       await sink.close();
       sink = null;
+      if (task.paused || task.cancelled) {
+        try {
+          if (await partFile.exists()) await partFile.delete();
+        } catch (_) {}
+        partFile = null;
+        task.status = task.paused ? 'paused' : 'cancelled';
+        task.updatedAt = DateTime.now().millisecondsSinceEpoch;
+        notifyListeners();
+        return;
+      }
       if (await file.exists()) await file.delete();
       await partFile.rename(file.path);
       partFile = null;
@@ -135,9 +265,7 @@ class DownloadService extends ChangeNotifier {
       task.savePath = file.path;
       task.status = 'completed';
       task.updatedAt = DateTime.now().millisecondsSinceEpoch;
-      history.removeWhere((e) => e['pluginId'] == plugin.id);
-      history.insert(0, task.toRecord());
-      await SettingsService.instance.saveDownloadRecords(history);
+      _onCompleted(task);
       notifyListeners();
     } catch (err) {
       try {
@@ -148,44 +276,99 @@ class DownloadService extends ChangeNotifier {
           await partFile.delete();
         } catch (_) {}
       }
-      task.status = 'error';
-      task.error = err.toString();
+      if (task.paused) {
+        task.status = 'paused';
+      } else if (task.cancelled) {
+        task.status = 'cancelled';
+      } else {
+        task.status = 'error';
+        task.error = err.toString();
+      }
       task.updatedAt = DateTime.now().millisecondsSinceEpoch;
       notifyListeners();
     } finally {
-      _clients.remove(plugin.id)?.close();
+      _clients.remove(task.id)?.close();
     }
   }
 
-  void cancel(String pluginId) {
-    _clients.remove(pluginId)?.close();
-    final task = tasks[pluginId];
-    if (task != null && task.active) {
+  void _onCompleted(DownloadTask task) {
+    final store = StoreService.instance;
+    final meta = Map<String, dynamic>.from(task.meta);
+    meta['filePath'] = task.savePath;
+    if (task.kind == 'plugin') {
+      store.markPluginInstalled(task.itemId, meta);
+      store.log('插件包下载完成：${task.name} v${task.version} -> ${task.savePath}');
+    } else {
+      store.markComponentDownloaded(task.itemId, meta);
+      store.log('组件下载完成：${task.name} v${task.version} -> ${task.savePath}');
+    }
+  }
+
+  void pause(String id) {
+    final task = tasks[id];
+    if (task == null || !task.active) return;
+    task.paused = true;
+    _clients.remove(id)?.close();
+    task.status = 'paused';
+    task.updatedAt = DateTime.now().millisecondsSinceEpoch;
+    notifyListeners();
+  }
+
+  void resume(String id) {
+    final task = tasks[id];
+    if (task == null || task.status != 'paused') return;
+    if (task.url.isEmpty) {
       task.status = 'error';
-      task.error = '已取消';
-      task.updatedAt = DateTime.now().millisecondsSinceEpoch;
+      task.error = '下载地址为空';
       notifyListeners();
+      return;
     }
+    _spawn(task);
   }
 
-  void _setError(PluginModel plugin, String message) {
-    tasks[plugin.id] = DownloadTask(
-      pluginId: plugin.id,
-      name: plugin.name,
-      version: plugin.version,
-      url: '',
-      status: 'error',
-      error: message,
-      updatedAt: DateTime.now().millisecondsSinceEpoch,
-    );
+  void retry(String id) {
+    final task = tasks[id];
+    if (task == null) return;
+    if (task.status != 'error' && task.status != 'cancelled') return;
+    if (task.url.isEmpty) {
+      task.error = '下载地址为空，请先在设置中配置服务器地址后重新下载';
+      task.status = 'error';
+      notifyListeners();
+      return;
+    }
+    _spawn(task);
+  }
+
+  void cancel(String id) {
+    final task = tasks[id];
+    if (task == null) return;
+    if (task.status == 'completed' || task.status == 'error' || task.status == 'cancelled') return;
+    task.cancelled = true;
+    task.paused = false;
+    _clients.remove(id)?.close();
+    task.status = 'cancelled';
+    task.received = 0;
+    task.updatedAt = DateTime.now().millisecondsSinceEpoch;
     notifyListeners();
   }
 
-  Future<void> clearHistory() async {
-    history = [];
-    await SettingsService.instance.saveDownloadRecords([]);
+  void removeTask(String id) {
+    final task = tasks[id];
+    if (task != null && task.unfinished) cancel(id);
+    tasks.remove(id);
     notifyListeners();
   }
 
-  String encodeRecord(Map<String, dynamic> record) => jsonEncode(record);
+  void clearFinished() {
+    tasks.removeWhere((_, t) => !t.unfinished);
+    notifyListeners();
+  }
+
+  void clearAll() {
+    for (final id in tasks.keys.toList()) {
+      if (tasks[id]!.unfinished) cancel(id);
+    }
+    tasks.clear();
+    notifyListeners();
+  }
 }

@@ -75,6 +75,8 @@ class PluginRuntime {
     this.catalog = new Map();
     this.downloadManager = options.downloadManager;
     this.componentManager = options.componentManager || null;
+    this.accountStore = options.accountStore || null;
+    this.localService = options.localService || null;
     this.getDownloadRoot = options.getDownloadRoot;
     this.onChange = options.onChange || (() => {});
     this.registryFile = path.join(this.pluginsRoot, 'registry.json');
@@ -284,21 +286,34 @@ class PluginRuntime {
 
   _buildHost(pluginId, permissions) {
     const runtime = this;
-    const licenseSession = () => ({
-      loggedIn: false,
-      user: null,
-      membership: { active: false, planId: null, planName: '', expiresAt: 0, deviceLimit: 1, features: [] },
-      device: { id: '', name: '' },
-      offline: false,
-      serverTime: Date.now(),
-      graceDays: 7
-    });
+    const licenseSession = () => {
+      if (runtime.localService) return runtime.localService.licenseSession();
+      return {
+        loggedIn: false,
+        user: null,
+        membership: { active: false, planId: null, planName: '', expiresAt: 0, deviceLimit: 1, features: [] },
+        device: { id: '', name: '' },
+        offline: true,
+        serverTime: Date.now(),
+        graceDays: 7
+      };
+    };
     const notSupported = async () => { throw new Error('星匣电脑端未启用该在线服务'); };
+    const accountStore = runtime.accountStore;
     return {
       apiVersion: 1,
       permissions: permissions.slice(),
       supports(perm) { return typeof perm === 'string' && permissions.includes(perm); },
-      accounts: {
+      accounts: accountStore ? {
+        list: () => accountStore.listMeta(),
+        get: (id) => accountStore.getMeta(String(id || '')),
+        current: () => null,
+        cookieHeader: (id) => accountStore.getCookies(String(id || '')).cookieHeader,
+        add: (data) => accountStore.addAccount(data),
+        update: (id, patch) => accountStore.updateAccount(String(id || ''), patch || {}),
+        delete: (id) => accountStore.deleteAccount(String(id || '')),
+        moveToGroup: (ids, groupId) => accountStore.moveToGroup(Array.isArray(ids) ? ids : [ids], String(groupId || ''))
+      } : {
         list: () => [],
         get: () => null,
         current: () => null,
@@ -308,14 +323,25 @@ class PluginRuntime {
         delete: notSupported,
         moveToGroup: notSupported
       },
-      groups: { list: () => [], add: notSupported, update: notSupported, delete: notSupported },
+      groups: accountStore ? {
+        list: () => accountStore.listGroups(),
+        add: (data) => accountStore.addGroup(data),
+        update: (id, patch) => accountStore.updateGroup(String(id || ''), patch || {}),
+        delete: (id) => accountStore.deleteGroup(String(id || ''))
+      } : { list: () => [], add: notSupported, update: notSupported, delete: notSupported },
       downloads: {
         list: () => ({ baseDir: runtime.getDownloadRoot(), tasks: runtime.downloadManager ? runtime.downloadManager.list() : [] })
       },
       license: {
         session: licenseSession,
-        entitlements: () => ({ apps: [], plugins: [], signedToken: '', tokenExpiresAt: 0, serverTime: Date.now(), graceDays: 7 }),
-        access: () => ({ id: pluginId, access: 'none', expiresAt: 0 })
+        entitlements: () => (runtime.localService
+          ? runtime.localService.licenseEntitlements()
+          : { apps: [], plugins: [], signedToken: '', tokenExpiresAt: 0, serverTime: Date.now(), graceDays: 7 }),
+        access: () => {
+          const session = licenseSession();
+          const active = !!(session && session.membership && session.membership.active);
+          return { id: pluginId, access: active ? 'full' : 'none', expiresAt: active ? session.membership.expiresAt : 0 };
+        }
       },
       vars: {
         all: async () => ({ vars: {} }),

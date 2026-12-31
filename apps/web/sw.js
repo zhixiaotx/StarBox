@@ -1,16 +1,26 @@
 'use strict';
 
-const CACHE = 'starbox-web-v1';
+const CACHE = 'starbox-web-v2';
 const SHELL = [
   './',
   './index.html',
   './style.css',
-  './app.js',
+  './web-extra.css',
+  './core.js',
+  './store.js',
+  './ui.js',
+  './download-manager.js',
+  './web-accounts.js',
+  './web-plugins.js',
+  './web-tools.js',
+  './web-system.js',
+  './web-app.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/favicon.png',
-  './market/catalog.json'
+  './market/catalog.json',
+  './components/catalog.json'
 ];
 
 self.addEventListener('install', (event) => {
@@ -25,16 +35,30 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// 页面与静态资源：缓存优先并回源更新；插件包与图标：网络优先，失败时回退缓存
+// 页面与本地代码：网络优先并回退缓存；图标等小资源：缓存优先并更新；插件包/组件包：网络优先，不写入缓存
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
 
-  const isLarge = url.pathname.includes('/market/zpk/');
+  const isLarge = url.pathname.includes('/market/zpk/') || url.pathname.includes('/components/packages/');
   if (isLarge) {
-    event.respondWith(fetch(req).catch(() => caches.match(req)));
+    event.respondWith(fetch(req));
+    return;
+  }
+
+  const isCode = /\.(html|js|css|webmanifest)$/.test(url.pathname) || url.pathname === '/' || url.pathname.endsWith('/catalog.json');
+  if (isCode) {
+    event.respondWith(
+      fetch(req).then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
+        }
+        return res;
+      }).catch(() => caches.match(req))
+    );
     return;
   }
 
