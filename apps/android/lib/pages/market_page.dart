@@ -1,14 +1,79 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../models/plugin.dart';
 import '../services/catalog_service.dart';
 import '../services/download_service.dart';
+import '../services/plugin_runtime_service.dart';
 import '../services/store_service.dart';
 import '../theme.dart';
 import '../widgets/plugin_card.dart';
 import '../widgets/plugin_icon.dart';
 import '../widgets/ui_kit.dart';
 import 'extra_pages.dart';
+import 'plugin_runner_page.dart';
+
+/// 打开已安装插件：必要时把已下载的 .zpk 解压安装，再进入安卓插件运行页。
+Future<void> openInstalledPlugin(BuildContext context, Map<String, dynamic> rec, PluginModel? plugin) async {
+  final store = StoreService.instance;
+  final id = '${rec['id'] ?? ''}';
+  final name = '${rec['name'] ?? plugin?.name ?? id}';
+  final version = '${rec['version'] ?? plugin?.version ?? ''}';
+  final filePath = '${rec['filePath'] ?? ''}';
+  var installDir = '${rec['installDir'] ?? ''}';
+  var entry = '${rec['entry'] ?? ''}';
+  var manifest = rec['manifest'] is Map
+      ? Map<String, dynamic>.from(rec['manifest'] as Map)
+      : <String, dynamic>{};
+  if (installDir.isEmpty || entry.isEmpty || !await Directory(installDir).exists()) {
+    if (filePath.isEmpty || !await File(filePath).exists()) {
+      if (context.mounted) showSnack(context, '插件文件不存在，请重新下载安装');
+      return;
+    }
+    try {
+      final result = await PluginRuntimeService.instance.installFromZpK(
+        id: id,
+        version: version,
+        zpkPath: filePath,
+        meta: <String, dynamic>{'sha256': '${rec['sha256'] ?? ''}'},
+      );
+      installDir = result.installDir;
+      entry = result.entry;
+      manifest = result.manifest;
+      store.markPluginInstalled(id, <String, dynamic>{
+        ...rec,
+        'name': name,
+        'version': version,
+        'filePath': filePath,
+        'installDir': result.installDir,
+        'entry': result.entry,
+        'runnable': result.runnable,
+        'manifest': result.manifest,
+      });
+    } catch (e) {
+      if (context.mounted) showSnack(context, '安装插件失败：$e');
+      return;
+    }
+  }
+  if (entry.isEmpty) {
+    if (context.mounted) showSnack(context, '该插件未包含可在安卓端展示的界面文件');
+    return;
+  }
+  if (!context.mounted) return;
+  await Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => PluginRunnerPage(
+        pluginId: id,
+        name: name,
+        installDir: installDir,
+        entry: entry,
+        manifest: manifest,
+      ),
+    ),
+  );
+}
 
 class MarketPage extends StatefulWidget {
   const MarketPage({super.key});
@@ -222,15 +287,11 @@ class _MarketPageState extends State<MarketPage> {
         final name = '${rec['name'] ?? plugin?.name ?? id}';
         final version = '${rec['version'] ?? ''}';
         final installedAt = (rec['installedAt'] as num?)?.toInt();
+        final installedDir = '${rec['installDir'] ?? ''}';
+        final ready = installedDir.isNotEmpty && '${rec['entry'] ?? ''}'.isNotEmpty;
         return StarCard(
           padding: const EdgeInsets.all(13),
-          onTap: () {
-            if (plugin != null) {
-              showPluginDetail(context, plugin);
-            } else {
-              showSnack(context, '该插件不在当前目录中：$name v$version');
-            }
-          },
+          onTap: () => openInstalledPlugin(context, rec, plugin),
           child: Row(
             children: [
               if (plugin != null)
@@ -252,12 +313,12 @@ class _MarketPageState extends State<MarketPage> {
                       children: [
                         Flexible(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700))),
                         const SizedBox(width: 6),
-                        starPill('已下载', color: const Color(0xFF6EE7B7), bg: const Color(0x1F34D399)),
+                        starPill(ready ? '已安装' : '已下载', color: const Color(0xFF6EE7B7), bg: const Color(0x1F34D399)),
                       ],
                     ),
                     const SizedBox(height: 3),
                     Text('v$version · ${id}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: StarBoxColors.faint)),
-                    Text('下载于 ${_fmtTime(installedAt)}', style: const TextStyle(fontSize: 11, color: StarBoxColors.faint)),
+                    Text(ready ? '点击打开插件界面' : '点击解压并打开插件', style: const TextStyle(fontSize: 11, color: Color(0xFFC4BCFF))),
                   ],
                 ),
               ),
@@ -265,7 +326,9 @@ class _MarketPageState extends State<MarketPage> {
                 icon: const Icon(Icons.more_vert_rounded, color: StarBoxColors.muted, size: 20),
                 color: StarBoxColors.panel,
                 onSelected: (v) async {
-                  if (v == 'redownload') {
+                  if (v == 'open') {
+                    await openInstalledPlugin(context, rec, plugin);
+                  } else if (v == 'redownload') {
                     if (plugin != null) {
                       DownloadService.instance.start(plugin, _store.serverBase);
                       showSnack(context, '已开始重新下载：${plugin.name}');
@@ -273,15 +336,17 @@ class _MarketPageState extends State<MarketPage> {
                       showSnack(context, '插件不在当前目录中，无法重新下载');
                     }
                   } else if (v == 'remove') {
-                    final ok = await showConfirm(context, '卸载记录', '确定从已安装列表中移除插件「$name」吗？（不会删除应用文档目录中已下载的 .zpk 文件）', okText: '移除', danger: true);
+                    final ok = await showConfirm(context, '卸载插件', '确定卸载插件「$name」吗？将删除已解压的插件文件与安装记录。', okText: '卸载', danger: true);
                     if (!ok) return;
+                    await PluginRuntimeService.instance.removeInstallDir('${rec['installDir'] ?? ''}');
                     _store.uninstallPlugin(id);
-                    if (context.mounted) showSnack(context, '已移除插件下载记录');
+                    if (context.mounted) showSnack(context, '已卸载插件');
                   }
                 },
                 itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'redownload', child: Text('重新下载插件包')),
-                  PopupMenuItem(value: 'remove', child: Text('卸载记录')),
+                  PopupMenuItem(value: 'open', child: Text('打开运行')),
+                  PopupMenuItem(value: 'redownload', child: Text('重新下载安装')),
+                  PopupMenuItem(value: 'remove', child: Text('卸载插件')),
                 ],
               ),
             ],
@@ -314,6 +379,13 @@ class _PluginDetailSheet extends StatefulWidget {
 class _PluginDetailSheetState extends State<_PluginDetailSheet> {
   final StoreService _store = StoreService.instance;
 
+  Map<String, dynamic>? _installedRecord(String id) {
+    for (final rec in _store.installedPlugins) {
+      if ('${rec['id']}' == id) return rec;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final plugin = widget.plugin;
@@ -323,7 +395,9 @@ class _PluginDetailSheetState extends State<_PluginDetailSheet> {
         animation: Listenable.merge([downloads, _store]),
         builder: (context, _) {
           final task = downloads.tasks[plugin.id];
-          final installed = _store.isPluginInstalled(plugin.id);
+          final record = _installedRecord(plugin.id);
+          final installed = record != null;
+          final ready = record != null && '${record['installDir'] ?? ''}'.isNotEmpty && '${record['entry'] ?? ''}'.isNotEmpty;
           final serverBase = _store.serverBase;
           return SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
@@ -359,7 +433,7 @@ class _PluginDetailSheetState extends State<_PluginDetailSheet> {
                               starPill(plugin.categoryName),
                               if (plugin.featured) starPill('精选', color: const Color(0xFFFCD34D), bg: const Color(0x1AFBBF24)),
                               starPill(plugin.standalone ? '独立窗口插件' : '网页增强插件', color: const Color(0xFFC4BCFF), bg: const Color(0x337C6CFF)),
-                              if (installed) starPill('已下载', color: const Color(0xFF6EE7B7), bg: const Color(0x1F34D399)),
+                              if (installed) starPill(ready ? '已安装' : '已下载', color: const Color(0xFF6EE7B7), bg: const Color(0x1F34D399)),
                             ],
                           ),
                         ],
@@ -389,7 +463,7 @@ class _PluginDetailSheetState extends State<_PluginDetailSheet> {
                       const Text('下载说明', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
                       const SizedBox(height: 4),
                       const Text(
-                        '下载的 .zpk 插件包会保存到应用文档目录的「星匣工具箱/zpk」文件夹，下载完成后自动记录到「已安装」。插件运行宿主为电脑端（Windows），可在电脑端插件中心「从文件安装」选择该 .zpk 文件使用。',
+                        '下载的 .zpk 插件包会保存到应用文档目录的「星匣工具箱/zpk」，校验 sha256 后自动解压安装到「星匣工具箱/plugins」并可在安卓端打开运行界面。依赖电脑端 Node/Electron 主进程或 Windows 本地组件（FFmpeg / yt-dlp 等）的功能在安卓端暂不可用。',
                         style: TextStyle(fontSize: 12, color: StarBoxColors.muted, height: 1.65),
                       ),
                       const SizedBox(height: 6),
@@ -398,6 +472,22 @@ class _PluginDetailSheetState extends State<_PluginDetailSheet> {
                   ),
                 ),
                 const SizedBox(height: 16),
+                if (installed) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () => openInstalledPlugin(context, record!, plugin),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF22C55E),
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                      label: Text(ready ? '打开运行插件' : '解压并打开插件', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 if (task != null && task.unfinished) ...[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(99),
@@ -436,7 +526,7 @@ class _PluginDetailSheetState extends State<_PluginDetailSheet> {
                     children: [
                       const Icon(Icons.check_circle, color: Color(0xFF34D399), size: 18),
                       const SizedBox(width: 6),
-                      const Expanded(child: Text('插件包已下载完成并记录到已安装', style: TextStyle(fontSize: 13, color: Color(0xFFA7F3D0)))),
+                      Expanded(child: Text(installed ? '插件已安装完成，可打开运行' : '插件包已下载完成', style: const TextStyle(fontSize: 13, color: Color(0xFFA7F3D0)))),
                       TextButton(
                         onPressed: () => downloads.start(plugin, _store.serverBase),
                         child: const Text('重新下载', style: TextStyle(fontSize: 12.5)),
@@ -501,10 +591,11 @@ class _PluginDetailSheetState extends State<_PluginDetailSheet> {
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: () async {
-                            final ok = await showConfirm(context, '卸载记录', '确定从已安装列表移除插件「${plugin.name}」吗？（不会删除已下载的 .zpk 文件）', okText: '移除', danger: true);
+                            final ok = await showConfirm(context, '卸载插件', '确定卸载插件「${plugin.name}」吗？将删除已解压的插件文件与安装记录。', okText: '卸载', danger: true);
                             if (!ok) return;
+                            await PluginRuntimeService.instance.removeInstallDir('${record?['installDir'] ?? ''}');
                             _store.uninstallPlugin(plugin.id);
-                            if (context.mounted) showSnack(context, '已移除插件下载记录');
+                            if (context.mounted) showSnack(context, '已卸载插件');
                           },
                           style: OutlinedButton.styleFrom(
                             foregroundColor: const Color(0xFFFCA5A5),
@@ -513,7 +604,7 @@ class _PluginDetailSheetState extends State<_PluginDetailSheet> {
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                           ),
                           icon: const Icon(Icons.delete_outline_rounded, size: 17),
-                          label: const Text('卸载记录', style: TextStyle(fontSize: 13)),
+                          label: const Text('卸载插件', style: TextStyle(fontSize: 13)),
                         ),
                       ),
                     ],

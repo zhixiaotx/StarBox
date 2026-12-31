@@ -131,7 +131,7 @@ class _ComponentsPageState extends State<ComponentsPage> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = '无法加载组件目录：${e.toString().replaceFirst('Exception: ', '')}。请确认电脑端已运行本地服务器（node apps/web/server.mjs），并在「设置与诊断」中配置正确的服务器地址。';
+        _error = '无法加载组件目录：${e.toString().replaceFirst('Exception: ', '')}。请检查网络连接，或在「设置与诊断」中配置可用的服务器地址。';
       });
     }
   }
@@ -1289,7 +1289,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('用于下载插件包（.zpk）、组件包与刷新在线目录。在电脑上运行 node apps/web/server.mjs 后，填入电脑局域网地址（安卓模拟器默认 10.0.2.2:8787）。', style: TextStyle(fontSize: 12.5, color: StarBoxColors.muted, height: 1.65)),
+                    const Text('用于下载插件包（.zpk）、组件包与刷新在线目录。默认使用公开站点 https://zhixiaotx.github.io/StarBox，无需电脑端服务器；也可改为自建镜像地址。', style: TextStyle(fontSize: 12.5, color: StarBoxColors.muted, height: 1.65)),
                     const SizedBox(height: 10),
                     TextField(controller: _serverCtrl, keyboardType: TextInputType.url, decoration: const InputDecoration(hintText: 'http://192.168.1.10:8787')),
                     const SizedBox(height: 10),

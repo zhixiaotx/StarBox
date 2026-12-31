@@ -16,6 +16,7 @@ class StoreService extends ChangeNotifier {
 
   static const String prefKey = 'starbox.android.v1';
   static const String appVersion = '1.0.0';
+  static const String defaultServerBase = 'https://zhixiaotx.github.io/StarBox';
 
   static const List<Map<String, dynamic>> platformPresets = [
     {'id': 'custom', 'name': '自定义任意网站', 'tag': '自定义', 'url': 'https://www.baidu.com', 'loginUrl': 'https://www.baidu.com', 'domainKey': '', 'iconColor': '#6366f1', 'iconEmoji': '🌐'},
@@ -83,7 +84,8 @@ class StoreService extends ChangeNotifier {
         'chat': <dynamic>[],
         'apps': <dynamic>[]
       },
-      'settings': {'mode': 'keeper', 'serverBase': 'http://10.0.2.2:8787'},
+      'settings': {'mode': 'keeper', 'serverBase': defaultServerBase},
+      'pluginSettings': <String, dynamic>{},
       'installedPlugins': <dynamic>[],
       'downloadedComponents': <dynamic>[],
       'logs': <dynamic>[]
@@ -106,6 +108,18 @@ class StoreService extends ChangeNotifier {
       _data = _defaultData();
     }
     _ensureShape();
+    final settings = _data['settings'] as Map<String, dynamic>;
+    final savedBase = _s(settings['serverBase']).trim();
+    final legacyBases = <String>{
+      '',
+      'http://10.0.2.2:8787',
+      'http://127.0.0.1:8787',
+      'http://localhost:8787',
+    };
+    if (legacyBases.contains(savedBase) || legacyBases.contains(savedBase.replaceAll(RegExp(r'/+$'), ''))) {
+      settings['serverBase'] = defaultServerBase;
+      _data['settings'] = settings;
+    }
     final dev = _data['device'] as Map<String, dynamic>;
     if ((dev['id'] ?? '').toString().isEmpty) {
       dev['id'] = 'and_${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}_${_randomChars(6)}';
@@ -947,8 +961,9 @@ class StoreService extends ChangeNotifier {
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
   ];
 
-  static String sha256Hex(String input) {
-    final bytes = utf8.encode(input);
+  static String sha256Hex(String input) => sha256Bytes(utf8.encode(input));
+
+  static String sha256Bytes(List<int> bytes) {
     final bitLen = bytes.length * 8;
     final total = ((bytes.length + 9 + 63) ~/ 64) * 64;
     final data = List<int>.filled(total, 0);
@@ -1500,9 +1515,37 @@ class StoreService extends ChangeNotifier {
       'size': (info['size'] as num?)?.toInt() ?? 0,
       'package': _s(info['package'] ?? ''),
       'filePath': _s(info['filePath'] ?? ''),
+      'sha256': _s(info['sha256'] ?? ''),
+      'installDir': _s(info['installDir'] ?? ''),
+      'entry': _s(info['entry'] ?? ''),
+      'runnable': info['runnable'] == true,
+      'manifest': info['manifest'] is Map ? Map<String, dynamic>.from(info['manifest'] as Map) : <String, dynamic>{},
       'installedAt': now()
     });
     _commit();
+  }
+
+  Map<String, dynamic> pluginSettings(String pluginId) {
+    final all = _map(_data['pluginSettings']);
+    return _map(all[pluginId]);
+  }
+
+  Map<String, dynamic> patchPluginSettings(String pluginId, Map<String, dynamic> patch) {
+    final all = _map(_data['pluginSettings']);
+    final cur = _map(all[pluginId]);
+    cur.addAll(patch);
+    all[pluginId] = cur;
+    _data['pluginSettings'] = all;
+    _commit();
+    return cur;
+  }
+
+  Map<String, dynamic> resetPluginSettings(String pluginId) {
+    final all = _map(_data['pluginSettings']);
+    all.remove(pluginId);
+    _data['pluginSettings'] = all;
+    _commit();
+    return <String, dynamic>{};
   }
 
   void uninstallPlugin(String id) {
@@ -1549,7 +1592,7 @@ class StoreService extends ChangeNotifier {
 
   String get serverBase {
     var base = _s(settings['serverBase']).trim();
-    if (base.isEmpty) base = 'http://10.0.2.2:8787';
+    if (base.isEmpty) base = defaultServerBase;
     return base.endsWith('/') ? base.substring(0, base.length - 1) : base;
   }
 

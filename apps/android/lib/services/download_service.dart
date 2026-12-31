@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/plugin.dart';
+import 'plugin_runtime_service.dart';
 import 'store_service.dart';
 
 /// 统一下载任务：支持插件包（.zpk）与组件包，带进度、暂停、继续、重试、取消、移除。
@@ -103,6 +104,7 @@ class DownloadService extends ChangeNotifier {
       version: plugin.version,
       packageName: plugin.packageName,
       size: plugin.size,
+      sha256: plugin.sha256,
       author: plugin.author,
       categoryName: plugin.categoryName,
       icon: plugin.icon,
@@ -117,6 +119,7 @@ class DownloadService extends ChangeNotifier {
     required String packageName,
     required int size,
     required String serverBase,
+    String sha256 = '',
     String author = '',
     String categoryName = '',
     String icon = '',
@@ -142,6 +145,7 @@ class DownloadService extends ChangeNotifier {
         'categoryName': categoryName,
         'icon': icon,
         'size': size,
+        'sha256': sha256,
       },
     );
     if (base.isEmpty) {
@@ -162,15 +166,19 @@ class DownloadService extends ChangeNotifier {
     final existing = tasks[id];
     if (existing != null && existing.unfinished) return;
     final base = _base(serverBase);
-    final pkg = (versionInfo['package'] ?? '').toString();
+    final pkg = (versionInfo['package'] ?? '').toString().trim();
     final executable = (versionInfo['executable'] ?? 'component.bin').toString();
+    final absolutePkg = RegExp(r'^https?://', caseSensitive: false).hasMatch(pkg);
+    final downloadUrl = absolutePkg
+        ? pkg
+        : ((base.isEmpty || pkg.isEmpty) ? '' : '$base/components/$pkg');
     final task = DownloadTask(
       id: id,
       kind: 'component',
       itemId: '${component['id']}',
       name: '${component['name'] ?? component['id']}',
       version: '${versionInfo['version'] ?? ''}',
-      url: (base.isEmpty || pkg.isEmpty) ? '' : '$base/components/$pkg',
+      url: downloadUrl,
       filename: executable.split('/').last,
       total: ((versionInfo['size'] as num?)?.toDouble()) ?? 0,
       createdAt: DateTime.now().millisecondsSinceEpoch,
@@ -183,7 +191,7 @@ class DownloadService extends ChangeNotifier {
         'sha256': '${versionInfo['sha256'] ?? ''}',
       },
     );
-    if (base.isEmpty) {
+    if (!absolutePkg && base.isEmpty) {
       task.status = 'error';
       task.error = '请先在「设置与诊断」配置插件服务器地址';
     } else if (pkg.isEmpty) {
@@ -211,8 +219,7 @@ class DownloadService extends ChangeNotifier {
     try {
       task.status = 'downloading';
       notifyListeners();
-      final req = http.Request('GET', Uri.parse(task.url));
-      final res = await client.send(req).timeout(const Duration(seconds: 25));
+      final res = await _sendWithRedirects(client, Uri.parse(task.url));
       if (res.statusCode != 200) throw HttpException('服务器返回 HTTP ${res.statusCode}');
       final contentLength = res.contentLength;
       if (contentLength != null && contentLength > 0) task.total = contentLength.toDouble();
@@ -259,14 +266,36 @@ class DownloadService extends ChangeNotifier {
         notifyListeners();
         return;
       }
+      final expectedSha = (task.meta['sha256'] ?? '').toString().trim().toLowerCase();
+      if (expectedSha.isNotEmpty) {
+        final actualSha = StoreService.sha256Bytes(await partFile!.readAsBytes());
+        if (actualSha != expectedSha) {
+          throw Exception('文件 sha256 校验失败，请重试');
+        }
+      }
       if (await file.exists()) await file.delete();
       await partFile!.rename(file.path);
       partFile = null;
       if (task.total <= 0) task.total = task.received;
       task.savePath = file.path;
+      Map<String, dynamic> installInfo = <String, dynamic>{};
+      if (task.kind == 'plugin') {
+        final installed = await PluginRuntimeService.instance.installFromZpK(
+          id: task.itemId,
+          version: task.version,
+          zpkPath: file.path,
+          meta: task.meta,
+        );
+        installInfo = <String, dynamic>{
+          'installDir': installed.installDir,
+          'entry': installed.entry,
+          'runnable': installed.runnable,
+          'manifest': installed.manifest,
+        };
+      }
       task.status = 'completed';
       task.updatedAt = DateTime.now().millisecondsSinceEpoch;
-      _onCompleted(task);
+      _onCompleted(task, installInfo);
       notifyListeners();
     } catch (err) {
       try {
@@ -292,13 +321,36 @@ class DownloadService extends ChangeNotifier {
     }
   }
 
-  void _onCompleted(DownloadTask task) {
+  Future<http.StreamedResponse> _sendWithRedirects(http.Client client, Uri uri) async {
+    var current = uri;
+    for (var i = 0; i < 6; i++) {
+      final req = http.Request('GET', current);
+      req.headers['User-Agent'] = 'StarBox-Android/1.0';
+      final res = await client.send(req).timeout(const Duration(seconds: 30));
+      if (res.statusCode == 301 || res.statusCode == 302 || res.statusCode == 303 || res.statusCode == 307 || res.statusCode == 308) {
+        final location = res.headers['location'];
+        try {
+          await res.stream.drain<void>();
+        } catch (_) {}
+        if (location == null || location.trim().isEmpty) {
+          throw HttpException('服务器返回重定向但缺少目标地址');
+        }
+        current = current.resolve(location.trim());
+        continue;
+      }
+      return res;
+    }
+    throw HttpException('下载重定向次数过多');
+  }
+
+  void _onCompleted(DownloadTask task, [Map<String, dynamic> extra = const {}]) {
     final store = StoreService.instance;
     final meta = Map<String, dynamic>.from(task.meta);
+    meta.addAll(extra);
     meta['filePath'] = task.savePath;
     if (task.kind == 'plugin') {
       store.markPluginInstalled(task.itemId, meta);
-      store.log('插件包下载完成：${task.name} v${task.version} -> ${task.savePath}');
+      store.log('插件安装完成：${task.name} v${task.version} -> ${task.savePath}');
     } else {
       store.markComponentDownloaded(task.itemId, meta);
       store.log('组件下载完成：${task.name} v${task.version} -> ${task.savePath}');
