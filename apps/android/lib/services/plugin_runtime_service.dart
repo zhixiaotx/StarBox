@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import 'store_service.dart';
@@ -47,6 +48,59 @@ class PluginRuntimeService {
         '${root.path}${Platform.pathSeparator}$safeId${Platform.pathSeparator}$safeVer');
     if (!await dir.exists()) await dir.create(recursive: true);
     return dir;
+  }
+
+  Future<void> bootstrapBundledPlugins() async {
+    try {
+      final raw = await rootBundle.loadString('assets/android_plugins.json');
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      final list = (data['plugins'] as List? ?? const []).whereType<Map>();
+      final store = StoreService.instance;
+      for (final item in list) {
+        final entry = Map<String, dynamic>.from(item);
+        final id = '${entry['id'] ?? ''}';
+        final version = '${entry['version'] ?? ''}';
+        if (id.isEmpty) continue;
+        Map<String, dynamic>? existing;
+        for (final r in store.installedPlugins) {
+          if ('${r['id']}' == id) {
+            existing = r;
+            break;
+          }
+        }
+        final dirOk = existing != null &&
+            '${existing['installDir'] ?? ''}'.isNotEmpty &&
+            await Directory('${existing['installDir']}').exists() &&
+            '${existing['entry'] ?? ''}'.isNotEmpty;
+        if (dirOk) continue;
+        try {
+          final result = await installFromAsset(
+            id: id,
+            version: version,
+            assetPath: 'assets/${entry['package']}',
+            sha256: '${entry['sha256'] ?? ''}',
+          );
+          final manifest = Map<String, dynamic>.from(result.manifest);
+          manifest.putIfAbsent('runtime', () => 'android-web');
+          store.markPluginInstalled(id, <String, dynamic>{
+            ...entry,
+            'name': entry['name'] ?? id,
+            'version': version,
+            'author': entry['author'] ?? '星匣工作室',
+            'categoryName': entry['categoryName'] ?? entry['category'] ?? '安卓插件',
+            'icon': entry['icon'] ?? '',
+            'size': (entry['size'] as num?)?.toInt() ?? 0,
+            'package': entry['package'] ?? '',
+            'filePath': '',
+            'sha256': entry['sha256'] ?? '',
+            'installDir': result.installDir,
+            'entry': result.entry,
+            'runnable': result.runnable,
+            'manifest': manifest,
+          });
+        } catch (_) {}
+      }
+    } catch (_) {}
   }
 
   Future<Directory> downloadsDir() async {
@@ -222,6 +276,8 @@ class PluginHostServer {
   final String entryRel;
   final String pluginId;
   final String runtime;
+  final Map<String, Map<String, dynamic>> _mediaProxy = <String, Map<String, dynamic>>{};
+  int _mediaProxySeq = 0;
 
   PluginHostServer._(this._server, this.rootDir, this.entryRel, this.pluginId, this.runtime);
 
@@ -252,9 +308,91 @@ class PluginHostServer {
     } catch (_) {}
   }
 
+  Future<Map<String, dynamic>> prepareMediaProxy(Map<String, dynamic> opts) async {
+    final url = '${opts['url'] ?? ''}'.trim();
+    if (!RegExp(r'^https?://', caseSensitive: false).hasMatch(url)) {
+      throw Exception('无效的媒体地址');
+    }
+    // 加密的 App 片源需要 CENC 样本级解密；当前代理只做透明转发，
+    // 遇到 contentKey 时主动失败，让插件回退到可播放的网页/公开片源。
+    if ('${opts['contentKey'] ?? ''}'.trim().isNotEmpty) {
+      throw Exception('媒体代理暂不支持 CENC 解密，回退公开片源');
+    }
+    final headers = <String, String>{};
+    if (opts['headers'] is Map) {
+      (opts['headers'] as Map).forEach((k, v) => headers['$k'] = '$v');
+    }
+    headers.putIfAbsent(
+      'User-Agent',
+      () => 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36',
+    );
+    final token = 'm${++_mediaProxySeq}';
+    _mediaProxy[token] = <String, dynamic>{'url': url, 'headers': headers};
+    return <String, dynamic>{
+      'url': 'http://127.0.0.1:$port/__media_proxy/$token',
+      'localPath': '',
+      'decrypted': false,
+      'mimeType': '${opts['mimeType'] ?? 'video/mp4'}',
+    };
+  }
+
+  Future<void> _handleMediaProxy(HttpRequest req, String token) async {
+    final info = _mediaProxy[token];
+    if (info == null) {
+      req.response.statusCode = 404;
+      await req.response.close();
+      return;
+    }
+    final client = http.Client();
+    try {
+      final uri = Uri.parse('${info['url']}');
+      final upstreamHeaders = Map<String, String>.from(info['headers'] as Map);
+      final range = req.headers.value('range');
+      if (range != null && range.isNotEmpty) upstreamHeaders['Range'] = range;
+      final request = http.Request(req.method == 'HEAD' ? 'HEAD' : 'GET', uri);
+      request.headers.addAll(upstreamHeaders);
+      request.followRedirects = true;
+      request.maxRedirects = 5;
+      final res = await client.send(request);
+      req.response.statusCode = res.statusCode;
+      res.headers.forEach((k, v) {
+        final lk = k.toLowerCase();
+        if (lk == 'content-type' ||
+            lk == 'content-length' ||
+            lk == 'content-range' ||
+            lk == 'accept-ranges' ||
+            lk == 'cache-control' ||
+            lk == 'last-modified' ||
+            lk == 'etag') {
+          req.response.headers.set(k, v);
+        }
+      });
+      req.response.headers.set('Access-Control-Allow-Origin', '*');
+      if (req.method == 'HEAD') {
+        try {
+          await res.stream.drain<void>();
+        } catch (_) {}
+      } else {
+        await req.response.addStream(res.stream);
+      }
+      await req.response.close();
+    } catch (_) {
+      try {
+        req.response.statusCode = 502;
+        await req.response.close();
+      } catch (_) {}
+    } finally {
+      client.close();
+    }
+  }
+
   Future<void> _handle(HttpRequest req) async {
     try {
       final segments = req.uri.pathSegments.where((s) => s.isNotEmpty).toList();
+      if (segments.length >= 2 && segments[0] == '__media_proxy') {
+        await _handleMediaProxy(req, segments[1]);
+        return;
+      }
       final rel = segments.isEmpty ? entryRel : segments.join('/');
       if (rel == '__starbox_bridge.js') {
         _send(req, 'application/javascript; charset=utf-8', utf8.encode(_bridgeScript()));
@@ -293,7 +431,48 @@ class PluginHostServer {
         _send(req, 'text/html; charset=utf-8', utf8.encode(html));
         return;
       }
-      _send(req, _mime(rel), bytes);
+      final mime = _mime(rel);
+      final rangeHeader = req.headers.value('range');
+      if (rangeHeader != null && rangeHeader.startsWith('bytes=') && bytes.isNotEmpty) {
+        final spec = rangeHeader.substring(6).split(',').first.trim();
+        final dash = spec.indexOf('-');
+        int start;
+        int end;
+        if (dash == 0) {
+          final suffix = int.tryParse(spec.substring(1)) ?? 0;
+          start = (bytes.length - suffix).clamp(0, bytes.length).toInt();
+          end = bytes.length - 1;
+        } else {
+          start = int.tryParse(dash > 0 ? spec.substring(0, dash) : spec) ?? 0;
+          end = (dash > 0 && spec.substring(dash + 1).isNotEmpty)
+              ? (int.tryParse(spec.substring(dash + 1)) ?? bytes.length - 1)
+              : bytes.length - 1;
+        }
+        if (start >= 0 && start < bytes.length && end >= start) {
+          if (end >= bytes.length) end = bytes.length - 1;
+          final slice = bytes.sublist(start, end + 1);
+          req.response.statusCode = 206;
+          req.response.headers.set('Content-Type', mime);
+          req.response.headers.set('Accept-Ranges', 'bytes');
+          req.response.headers.set('Content-Range', 'bytes $start-$end/${bytes.length}');
+          req.response.headers.set('Content-Length', '${slice.length}');
+          req.response.headers.set('Cache-Control', 'no-store');
+          req.response.add(slice);
+          await req.response.close();
+          return;
+        }
+        req.response.statusCode = 416;
+        req.response.headers.set('Content-Range', 'bytes */${bytes.length}');
+        await req.response.close();
+        return;
+      }
+      req.response.statusCode = 200;
+      req.response.headers.set('Content-Type', mime);
+      req.response.headers.set('Accept-Ranges', 'bytes');
+      req.response.headers.set('Content-Length', '${bytes.length}');
+      req.response.headers.set('Cache-Control', 'no-store');
+      req.response.add(bytes);
+      await req.response.close();
     } catch (_) {
       try {
         req.response.statusCode = 500;
@@ -337,6 +516,10 @@ class PluginHostServer {
   var PLUGIN_ID = $idJson;
   var seq = 0;
   var pending = {};
+  var listeners = {};
+  window.__ZC_BRIDGE_INSTALLED__ = true;
+  window.__ZC_PLUGIN_ID__ = PLUGIN_ID;
+  window.__ZC_SHARED_TEXT__ = '';
   window.__zcHostResolve = function (msg) {
     if (!msg || !msg.id) return;
     var p = pending[msg.id];
@@ -346,13 +529,34 @@ class PluginHostServer {
     else p.reject(new Error(msg.error || 'ZCAndroid error'));
   };
   window.__zcHostDispatchEvent = function (eventName, detail) {
+    var name = String(eventName);
     try {
-      window.dispatchEvent(new CustomEvent('zcandroid:' + eventName, { detail: detail }));
-    } catch (e) {}
+      window.dispatchEvent(new CustomEvent('zcandroid:' + name, { detail: detail }));
+    } catch (e) {
+      var set = listeners[name];
+      if (set) {
+        Object.keys(set).forEach(function (k) {
+          try { set[k](detail); } catch (e2) {}
+        });
+      }
+    }
   };
-  function invoke(method, args) {
+  var nativeEventBound = {};
+  function ensureNativeEvent(name) {
+    if (nativeEventBound[name]) return;
+    nativeEventBound[name] = true;
+    window.addEventListener('zcandroid:' + name, function (e) {
+      var set = listeners[name];
+      if (!set || !Object.keys(set).length) return;
+      Object.keys(set).forEach(function (k) {
+        try { set[k](e.detail); } catch (err) {}
+      });
+      try { e.stopImmediatePropagation(); } catch (err) {}
+    });
+  }
+  function invoke(method, args, forcedId) {
     return new Promise(function (resolve, reject) {
-      var id = 'zc_' + (++seq);
+      var id = forcedId || ('zc_' + (++seq));
       pending[id] = { resolve: resolve, reject: reject };
       try {
         if (!window.ZCAndroidHost || !window.ZCAndroidHost.postMessage) {
@@ -365,34 +569,118 @@ class PluginHostServer {
       }
     });
   }
+  window.__ZC_HOST__ = {
+    postMessage: function (raw) {
+      try {
+        var msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (!msg || !msg.method) return;
+        var id = msg.id || ('host_' + (++seq));
+        invoke(msg.method, msg.args || [], id).catch(function () {});
+      } catch (e) {}
+    }
+  };
   function bind(method, ns, name) {
     ns[name] = function () { return invoke(method, Array.prototype.slice.call(arguments)); };
   }
   var Z = {};
+  Z.isNative = true;
+  Z.invoke = invoke;
+  Z.on = function (eventName, cb) {
+    if (typeof cb !== 'function') return function () {};
+    var key = String(eventName);
+    if (!listeners[key]) listeners[key] = {};
+    var token = 'l' + (++seq);
+    listeners[key][token] = cb;
+    ensureNativeEvent(key);
+    return function () {
+      if (listeners[key]) delete listeners[key][token];
+    };
+  };
+  Z.off = function (eventName, cb) {
+    var key = String(eventName);
+    var set = listeners[key];
+    if (!set) return;
+    if (!cb) { delete listeners[key]; return; }
+    Object.keys(set).forEach(function (k) { if (set[k] === cb) delete set[k]; });
+  };
   Z.storage = {};
   bind('storage.get', Z.storage, 'get');
   bind('storage.set', Z.storage, 'set');
   bind('storage.remove', Z.storage, 'remove');
-  Z.http = {};
-  bind('http.request', Z.http, 'request');
+  function httpRequest(arg) {
+    var opts = arg;
+    if (typeof arg === 'string') {
+      try { opts = JSON.parse(arg); } catch (e) {}
+    }
+    return invoke('http.request', [arg]).then(function (res) {
+      if (opts && opts.responseType === 'arraybuffer' && res && typeof res.body === 'string' && res.base64) {
+        try {
+          var bin = atob(res.body);
+          var bytes = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          res.body = bytes.buffer;
+        } catch (e) {}
+      }
+      return res;
+    });
+  }
+  Z.http = function (arg) { return httpRequest(arg); };
+  Z.http.request = httpRequest;
   function downloadFn() { return invoke('download.start', Array.prototype.slice.call(arguments)); }
   downloadFn.start = function () { return invoke('download.start', Array.prototype.slice.call(arguments)); };
   downloadFn.saveToGallery = function () { return invoke('download.saveToGallery', Array.prototype.slice.call(arguments)); };
   downloadFn.cancel = function () { return invoke('download.cancel', Array.prototype.slice.call(arguments)); };
+  downloadFn.pause = function () { return invoke('download.pause', Array.prototype.slice.call(arguments)); };
+  downloadFn.resume = function () { return invoke('download.resume', Array.prototype.slice.call(arguments)); };
+  downloadFn.list = function () { return invoke('download.list', Array.prototype.slice.call(arguments)); };
   downloadFn.openLocation = function () { return invoke('download.openLocation', Array.prototype.slice.call(arguments)); };
+  downloadFn.openFile = function () { return invoke('download.openFile', Array.prototype.slice.call(arguments)); };
   Z.download = downloadFn;
   Z.app = {};
   bind('app.toast', Z.app, 'toast');
   bind('app.copy', Z.app, 'copy');
   bind('app.readClipboard', Z.app, 'readClipboard');
+  bind('app.share', Z.app, 'share');
+  bind('app.openUrl', Z.app, 'openUrl');
+  bind('app.openBrowser', Z.app, 'openBrowser');
   bind('app.getSharedText', Z.app, 'getSharedText');
   bind('app.openPlugin', Z.app, 'openPlugin');
+  bind('app.closeSelf', Z.app, 'closeSelf');
+  bind('app.minimize', Z.app, 'minimize');
+  bind('app.setFullscreen', Z.app, 'setFullscreen');
+  bind('app.showTaskSwitcher', Z.app, 'showTaskSwitcher');
+  bind('app.accountInfo', Z.app, 'accountInfo');
+  bind('app.varsGet', Z.app, 'varsGet');
   Z.device = {};
   bind('device.info', Z.device, 'info');
   bind('device.clipboardSet', Z.device, 'clipboardSet');
   bind('device.clipboardGet', Z.device, 'clipboardGet');
+  bind('device.vibrate', Z.device, 'vibrate');
+  bind('device.flashlight', Z.device, 'flashlight');
+  bind('device.brightness', Z.device, 'brightness');
+  bind('device.keepScreenOn', Z.device, 'keepScreenOn');
+  bind('device.openUrl', Z.device, 'openUrl');
+  bind('device.share', Z.device, 'share');
+  bind('device.installedApps', Z.device, 'installedApps');
+  bind('device.extractApk', Z.device, 'extractApk');
+  bind('device.sensorStart', Z.device, 'sensorStart');
+  bind('device.sensorStop', Z.device, 'sensorStop');
+  bind('device.decibelStart', Z.device, 'decibelStart');
+  bind('device.decibelStop', Z.device, 'decibelStop');
+  Z.crypto = {};
+  bind('crypto.hash', Z.crypto, 'hash');
+  bind('crypto.gzip', Z.crypto, 'gzip');
+  bind('crypto.aesCbcEncrypt', Z.crypto, 'aesCbcEncrypt');
+  bind('crypto.aesCbcDecrypt', Z.crypto, 'aesCbcDecrypt');
+  bind('crypto.cryptoOp', Z.crypto, 'cryptoOp');
+  Z.mediaProxy = {};
+  bind('mediaProxy.prepare', Z.mediaProxy, 'prepare');
+  bind('mediaProxy.cancelPrefetch', Z.mediaProxy, 'cancelPrefetch');
   Z.toast = function (t) { return invoke('app.toast', [String(t)]); };
   Z.copy = function (t) { return invoke('app.copy', [String(t)]); };
+  Z.openUrl = function (u) { return invoke('device.openUrl', [String(u)]); };
+  Z.share = function (o) { return invoke('device.share', [o]); };
+  Z.vibrate = function (ms) { return invoke('device.vibrate', [ms]); };
   window.ZCAndroid = Z;
   window.ZC = Z;
 })();
