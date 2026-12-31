@@ -5,7 +5,7 @@
   "description": "星匣工具箱（StarBox）电脑端：兼容 zpk 插件契约的本地工具平台",
   "main": "src/main.js",
   "author": "星匣工作室",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "private": true,
   "scripts": {
     "start": "electron .",

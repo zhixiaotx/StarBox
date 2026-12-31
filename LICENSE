@@ -1,0 +1,38 @@
+星匣工具箱（StarBox）专有软件许可协议
+StarBox Proprietary Software License
+
+版权所有 © 2026 星匣工作室（StarBox Studio）
+Copyright (c) 2026 星匣工作室（StarBox Studio）. All Rights Reserved.
+
+保留所有权利。未经星匣工作室事先书面许可，任何单位或个人不得以任何形式使用、复制、修改、合并、发布、分发、再许可、出售、出租、反向工程、反编译或创建衍生作品，亦不得将本软件的全部或部分用于任何商业目的。
+
+1. 权利归属
+   本仓库中的星匣工具箱（StarBox）软件及其源代码、程序、插件、脚本、构建脚本、文档、图标与界面设计（以下统称“本软件”）的著作权及其他知识产权均归星匣工作室所有。本声明不构成对任何权利的放弃、默示许可或转让。
+
+2. 商业使用限制
+   未经星匣工作室事先书面授权，禁止任何形式的商业使用，包括但不限于：
+   - 将本软件或其衍生作品用于销售、出租、收费服务、订阅、广告变现或其他直接或间接盈利活动；
+   - 将本软件或其衍生作品整合进商业产品或对外提供的商业服务；
+   - 以本软件名义或基于本软件提供付费技术支持、培训或部署服务；
+   - 批量复制、分发或向第三方提供本软件的全部或实质性部分。
+   如需商业授权，请通过仓库所属方或仓库 Issues 联系星匣工作室并取得书面许可。
+
+3. 非商业个人使用
+   在未获得其他授权的情况下，个人仅可在不违反本协议且不用于商业目的的前提下，对星匣工作室公开发布的正式二进制版本进行非商业性的安装与试用；本协议未授予任何修改、再分发或商业使用的权利。
+
+4. 第三方内容
+   本软件随附或兼容的第三方插件、运行组件（如 FFmpeg、yt-dlp、QuickJS、librempeg、Sandboxie-Plus 等）及其他第三方开源项目，其著作权与许可条件归各自权利人所有，适用其各自的许可协议。本协议不影响且不替代该等第三方许可；使用相关第三方内容时还应遵守其对应许可条款。
+
+5. 免责声明
+   本软件按“现状”提供，不附带任何明示或默示的保证，包括但不限于适销性、特定用途适用性及不侵权保证。在任何情况下，星匣工作室均不对因使用或无法使用本软件而产生的任何直接、间接、特殊、偶然或后果性损失承担责任。
+
+6. 协议终止
+   如您违反本协议任何条款，您在本协议项下的全部权利（如有）将立即自动终止，且应停止使用本软件并删除全部副本。
+
+---
+
+StarBox Proprietary Software License (English Summary)
+
+Copyright (c) 2026 星匣工作室 (StarBox Studio). All Rights Reserved.
+
+This software and its source code, programs, plugins, scripts, build scripts, documentation, icons and UI designs (the "Software") are proprietary and protected by copyright. No permission is granted to use, copy, modify, merge, publish, distribute, sublicense, sell, rent, reverse engineer, decompile or create derivative works of the Software, or to use it for any commercial purpose, without the prior written permission of StarBox Studio. The Software is provided "AS IS" without warranty of any kind. Third-party plugins and runtime components bundled with or compatible with the Software remain subject to their respective licenses. In case of any conflict between the Chinese and English versions, the Chinese version shall prevail.
