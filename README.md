@@ -50,11 +50,12 @@
 │  └─ zpk/                    282 个 .zpk 插件包（ZIP：manifest.json + main.js + kit/ + lib/ + ui/）
 ├─ components/                本地组件库（组件中心使用）
 │  ├─ catalog.json            5 个运行时组件目录（FFmpeg / yt-dlp / QuickJS / 红果解码器 / Sandboxie-Plus）
-│  └─ packages/<id>/<version>/<可执行文件>
+│  └─ packages/<id>/<version>/<可执行文件>（不纳入 Git，发布在 components-v1 Release 资产中，按需下载）
 ├─ .github/
 │  └─ workflows/deploy.yml    GitHub Actions：自动版本号 + 网页端 Pages 部署 + 桌面便携包 + 安卓 APK + Release
 ├─ scripts/
 │  ├─ fetch-components.mjs    从组件源站下载组件包到本地并生成 components/catalog.json
+│  ├─ fetch-components-from-release.mjs 从 components-v1 Release 资产下载并校验组件包
 │  ├─ debrand-plugins.mjs     去品牌 + 重新打包 + 生成 catalog.json + 校验
 │  ├─ gen-icons.mjs           生成三端品牌图标（零依赖 PNG 编码）
 │  ├─ sync-shared.mjs         同步共享核心库到电脑端 / 网页端 / 安卓端
@@ -73,8 +74,8 @@
 
 - **触发方式**：推送到 `main` / `master`、推送 `v*` 标签、或在 Actions 页面手动 `workflow_dispatch`。
 - **prepare-version**：读取 `apps/desktop/package.json` 作为基础版本；推送 `v*` 标签时直接使用该标签；普通推送自动递增补丁版本（首次为 `v1.0.0`，之后 `v1.0.1`…），同时输出 `version_number` 与 `build_number`（run number）。标签与 Release 由流水线自动创建。
-- **build-web-and-gh-pages**：把 `apps/web/` 应用外壳、`plugins/`（`catalog.json` / `icons` / `zpk`）与 `components/`（`catalog.json` / `packages`）组装成完整静态站点 `web_dist/`，通过官方 Pages 动作部署到 GitHub Pages（含 `.nojekyll`、`version.txt`）。网页端所有目录、图标、插件包、组件包与 Service Worker 均已改为相对路径，兼容项目页子路径部署。
-- **build-desktop-releases**（windows-latest）：在 CI 安装 Electron 33.4.11 运行时与 `rcedit`，执行 `node scripts/pack-desktop.mjs --version <版本号>` 生成 Windows 便携版（写入图标、产品名与版本信息资源），并压缩为 `starbox-<版本>-windows-x64-portable.zip` 上传产物。
+- **build-web-and-gh-pages**：先执行 `node scripts/fetch-components-from-release.mjs` 从 `components-v1` Release 资产下载并校验组件包（不走 Git LFS），再把 `apps/web/` 应用外壳、`plugins/`（`catalog.json` / `icons` / `zpk`）与 `components/`（`catalog.json` / `packages`）组装成完整静态站点 `web_dist/`，通过官方 Pages 动作部署到 GitHub Pages（含 `.nojekyll`、`version.txt`）。网页端所有目录、图标、插件包、组件包与 Service Worker 均已改为相对路径，兼容项目页子路径部署。
+- **build-desktop-releases**（windows-latest）：同样先从 `components-v1` Release 资产下载并校验组件包，再在 CI 安装 Electron 33.4.11 运行时与 `rcedit`，执行 `node scripts/pack-desktop.mjs --version <版本号>` 生成 Windows 便携版（写入图标、产品名与版本信息资源），并压缩为 `starbox-<版本>-windows-x64-portable.zip` 上传产物。
 - **build-android-apk**（ubuntu-latest）：安装 JDK 17、Flutter 3.24.5 与 Android SDK（platform 34 / build-tools 34.0.0），运行 `sync-shared` 与 `sync-android-assets` 后同步版本到 `pubspec.yaml`，执行 `flutter build apk --release`，产出 `starbox-<版本>-android.apk`。支持可选的固定签名 Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`（未配置时使用工程内 debug 签名构建 Release 包）。
 - **github-release**：下载桌面便携包与安卓 APK，生成含版本号、构建时间、更新提交记录与三端安装说明的 Release Notes，通过 `softprops/action-gh-release` 创建/更新对应版本的 GitHub Release 并上传全部产物。
 
@@ -83,6 +84,7 @@
 1. 仓库 **Settings → Pages → Build and deployment** 建议设为 **GitHub Actions**（工作流中的 `configure-pages` 也会尝试自动启用）。
 2. 工作流默认权限为 `contents: write`、`pages: write`、`id-token: write`，无需额外配置即可推送 Release；若组织策略限制，请在仓库 Actions 权限中放行。
 3. 安卓正式签名可在 **Settings → Secrets and variables → Actions** 配置上述 4 个签名 Secrets。
+4. 组件包发布在独立 Release `components-v1` 中（资产命名：`<id>-<version>-<executable>`，例如 `ffmpeg-8.1.2-ffmpeg.exe`）。构建前请确认该 Release 及 5 个组件资产存在；组件版本更新时用 `gh release upload components-v1 <新文件> --clobber` 替换对应资产并同步 `components/catalog.json` 的版本/大小/sha256。本地开发执行 `node scripts/fetch-components-from-release.mjs` 即可自动下载校验。
 
 ---
 
@@ -112,9 +114,12 @@
 
 ### 组件中心与本地组件包
 
-- 组件目录：`components/catalog.json`
-- 组件包：`components/packages/<id>/<version>/<可执行文件>`（已随软件打包到 `dist/星匣工具箱-win32-x64/resources/components/`）
-- 重新下载/更新组件：`node scripts/fetch-components.mjs --source <组件源站地址>`（下载后按源站 sha256 校验）
+- 组件目录：`components/catalog.json`（纳入 Git 仓库）
+- 组件包：不纳入 Git / LFS 仓库，作为独立 Release **`components-v1`** 的资产发布（`ffmpeg-8.1.2-ffmpeg.exe`、`yt-dlp-2026.12.12-yt-dlp.exe`、`quickjs-0.18.0-qjs.exe`、`librempeg-1.0.0-librempeg.exe`、`sandboxie-plus-1.19.2-Sandboxie-Plus-x64-v1.19.2.exe`）
+- 本地/CI 获取组件包：`node scripts/fetch-components-from-release.mjs`（按 `components/catalog.json` 下载到 `components/packages/<id>/<version>/<可执行文件>` 并校验大小与 sha256；本地已存在且校验通过则跳过）
+- 可选环境变量：`STARBOX_COMPONENTS_TAG`（默认 `components-v1`）、`STARBOX_COMPONENTS_REPO`（默认当前 `GITHUB_REPOSITORY` 或 `zhixiaotx/StarBox`）
+- 组件打包：桌面便携版会把下载好的 `components/` 一并打入 `dist/星匣工具箱-win32-x64/resources/components/`，离线组件中心功能保持完整
+- 从原组件源站重新生成目录/包仍可使用：`node scripts/fetch-components.mjs --source <组件源站地址>`（随后需将新组件作为资产上传到 `components-v1`）
 - 插件侧兼容：
   - 插件 kit 的 `tools.resolve(name)` / `tools.status(name)` / `tools.list()` 直接读取同一份 `%APPDATA%/星匣工具箱/tools/registry.json`，组件中心安装后立即生效；
   - `ctx.host.tools` 提供 `list / status / resolve / path / install`，`install` 直接使用本地组件包并回传进度；

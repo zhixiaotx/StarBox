@@ -8,6 +8,10 @@ Thumbs.db
 # 电脑端打包产物（可由 scripts/pack-desktop.mjs 重新生成）
 dist/
 
+# 运行组件包不纳入 Git，发布在 components-v1 Release 资产中
+# 本地/CI 通过 node scripts/fetch-components-from-release.mjs 下载并校验
+components/packages/
+
 # Flutter / Android 构建产物
 apps/android/.dart_tool/
 apps/android/.flutter-plugins

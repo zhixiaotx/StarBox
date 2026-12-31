@@ -76,13 +76,14 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
-        with:
-          lfs: true
 
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
           node-version: 24
+
+      - name: Download component packages from Release assets
+        run: node scripts/fetch-components-from-release.mjs
 
       - name: Assemble static web site (PWA + market + components)
         run: |
@@ -116,13 +117,14 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
-        with:
-          lfs: true
 
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
           node-version: 24
+
+      - name: Download component packages from Release assets
+        run: node scripts/fetch-components-from-release.mjs
 
       - name: Install Electron runtime and rcedit
         shell: pwsh

@@ -106,7 +106,7 @@ function main() {
   if (fs.existsSync(path.join(componentsDir, 'catalog.json'))) {
     copyDir(componentsDir, path.join(resDir, 'components'));
   } else {
-    console.warn('未找到 components/catalog.json，已跳过本地组件打包（可运行 node scripts/fetch-components.mjs 生成）');
+    console.warn('未找到 components/catalog.json，已跳过本地组件打包（可运行 node scripts/fetch-components-from-release.mjs 获取组件包）');
   }
 
   // 可执行文件改名
