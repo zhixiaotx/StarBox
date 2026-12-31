@@ -180,7 +180,9 @@ PORT=9000 HOST=0.0.0.0 node apps/web/server.mjs
 
 - **首页**：品牌 Hero、公告横幅、6 项统计、10 个功能入口、精选插件横向列表、10 个常用工具快捷入口、关于。底部导航支持启动模式保持器（Keeper：[首页/账号/插件/工具/我的]；插件模式：[首页/插件/工具/我的]）。
 - **账号工作台**：分组筛选与搜索、账号卡片与批量栏（换分组/导出 Cookie/导出账号/绑定插件/清缓存/删除）、添加/编辑账号（平台预设、分组、自定义字段与建议字段）、分组管理、平台库（自定义平台）、字段模板、批量导入预览（TSV/CSV）、导出账号、Cookie 工具箱、备份导出/导入恢复、换分组与批量绑定插件弹窗；账号详情（资料、Cookie 助手、窗口插件绑定、打开登录页）；内嵌 WebView 登录页登录后读取 `document.cookie` 并可合并保存；支持复制 Cookie。
-- **插件中心**：内置 282 个插件目录（`assets/catalog.json`，默认在线刷新地址为公开站点 `https://zhixiaotx.github.io/StarBox`，失败自动回退内置目录）；市场 / 已安装双标签，搜索、分类筛选、下拉刷新；插件详情显示描述、权限、大小、下载说明，支持下载 `.zpk` 到应用文档目录 `星匣工具箱/zpk/`（进度/暂停/继续/取消/重试、支持 302 重定向与 sha256 校验）、下载后自动解压安装到 `星匣工具箱/plugins/<id>/<version>`；已安装列表/详情提供「打开运行插件」，通过本地回环 HTTP 服务 + WebView 承载插件界面并注入宿主桥接（支持 `kit:*` 设置、剪贴板、窗口关闭等基础能力），支持重新下载、卸载插件（删除已解压文件）、反馈问题（自动带入插件）。
+- **插件中心**：合并内置 **14 个安卓 Web 插件**（`assets/android_plugins.json` + `assets/bundled_plugins/*.zpk`，移植并去品牌自原安卓 Web 插件，纯 WebView 原生运行、离线可用）与 282 个电脑端插件目录（`assets/catalog.json`；默认在线刷新地址为公开站点 `https://zhixiaotx.github.io/StarBox`，失败自动回退内置目录）；市场 / 已安装双标签，搜索、分类筛选、下拉刷新。
+  - **安卓内置插件**：点击「打开运行（安卓内置插件）」从 APK 解压安装到 `星匣工具箱/plugins/<id>/<version>` 并加载界面；WebView 注入 `window.ZCAndroid` 宿主桥接（协议对齐原安卓壳：`http.request`、`storage.get/set/remove`、`download.start/saveToGallery`、`app.toast/copy/readClipboard/getSharedText/openPlugin`、`device.info/clipboardSet/clipboardGet` 等，基于 Flutter 原生 HTTP/文件/剪贴板实现，绕开浏览器 CORS 限制）；未实现的传感器/手电筒/分贝等接口自动回退插件自身浏览器实现。
+  - **电脑端插件**：支持下载 `.zpk` 到 `星匣工具箱/zpk/`（进度/暂停/继续/取消/重试、302 重定向与 sha256 校验）、下载后自动解压安装、已安装打开运行（WebView + `window.__kitBridge` 兼容桥接）；依赖电脑端 Node/Electron 主进程或 Windows 组件的能力在安卓端会返回明确提示；支持重新下载、卸载插件（删除已解压文件）、反馈问题（自动带入插件）。
 - **组件中心**：从服务器 `${serverBase}/components/catalog.json` 读取 5 个组件（默认公开 Pages 目录中已是 `components-v1` Release 资产直链），查看版本与哈希说明，下载组件包到 `星匣工具箱/components/`（支持重定向与 sha256 校验），支持进度与已下载记录、移除记录、复制下载地址。
 - **下载中心**：插件/组件下载任务统一管理，显示进度、大小、状态、保存路径，支持暂停/继续/取消/重试/移除/清空已结束/清空全部。
 - **应用中心**：自定义 URL 快捷入口（添加/打开/移除、合法性校验）+ 平台导航（打开 / 复制网址）。
@@ -196,8 +198,8 @@ PORT=9000 HOST=0.0.0.0 node apps/web/server.mjs
 - 安卓端不依赖第三方加密包，SHA-256 / FNV / 卡密校验算法为纯 Dart 实现，输出格式与共享核心库一致。
 - 受系统 WebView 与浏览器同源策略限制，内嵌登录页只能读取 `document.cookie`，`HttpOnly` Cookie 需在登录后手动粘贴到 Cookie 助手保存（界面中已有说明）。
 - 安卓端无系统文件选择器依赖，导入采用粘贴文本/剪贴板方式；导出文件写入应用文档目录 `starbox_exports`，可复制内容并自行分享。
-- 插件包与组件包下载到应用文档目录 `星匣工具箱/zpk/`、`星匣工具箱/components/`，插件解压安装到 `星匣工具箱/plugins/<id>/<version>/`；已安装插件可在安卓端通过内置 WebView 运行页打开并显示界面，基础宿主桥接（设置读写、剪贴板、窗口关闭等）可用。
-- 插件后端依赖 Node/Electron 主进程及 Windows 本地可执行组件（FFmpeg、yt-dlp、Sandboxie-Plus 等），安卓端无法原生执行这些电脑端专属能力；此类操作在运行页会返回明确的「安卓端暂不支持该插件主进程方法」提示，纯界面/离线配置类功能可正常展示与操作。
+- **安卓 Web 插件（14 个内置）**：按原安卓壳的机制在 WebView 中运行，不依赖 Node/Electron；HTML/CSS/JS 界面 + `window.ZCAndroid` 原生桥接（HTTP 请求、本地 KV 存储、dataURL/URL 下载到应用文档 `星匣工具箱/downloads`、剪贴板、Toast、设备信息等），离线可用；文件/下载保存在应用文档目录。
+- **电脑端插件（282 个）**：`.zpk` 会下载到 `星匣工具箱/zpk/` 并解压到 `星匣工具箱/plugins/<id>/<version>/`，可在安卓端打开 WebView 兼容界面（设置读写、剪贴板、窗口关闭等 `kit:*` 基础桥接）；其 Node/Electron 主进程与 Windows 本地组件（FFmpeg、yt-dlp、Sandboxie-Plus 等）无法在 Android 原生执行，调用此类方法会返回明确的「安卓端暂不支持插件主进程方法」提示，纯界面/离线配置类功能可正常展示与操作。
 - 默认使用公开 Pages 站点下载插件与组件目录，离线时插件目录自动回退到内置 `assets/catalog.json`；如公开站点不可达，可在「设置与诊断」改为自建镜像地址。
 
 ### 构建 APK（需要 Flutter 3.10+ 与 Android SDK）

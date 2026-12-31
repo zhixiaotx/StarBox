@@ -86,6 +86,7 @@ class StoreService extends ChangeNotifier {
       },
       'settings': {'mode': 'keeper', 'serverBase': defaultServerBase},
       'pluginSettings': <String, dynamic>{},
+      'pluginKv': <String, dynamic>{},
       'installedPlugins': <dynamic>[],
       'downloadedComponents': <dynamic>[],
       'logs': <dynamic>[]
@@ -1546,6 +1547,31 @@ class StoreService extends ChangeNotifier {
     _data['pluginSettings'] = all;
     _commit();
     return <String, dynamic>{};
+  }
+
+  String? pluginKvGet(String pluginId, String key) {
+    final all = _map(_data['pluginKv']);
+    final kv = _map(all[pluginId]);
+    final v = kv[key];
+    return v == null ? null : v.toString();
+  }
+
+  void pluginKvSet(String pluginId, String key, String value) {
+    final all = _map(_data['pluginKv']);
+    final kv = _map(all[pluginId]);
+    kv[key] = value;
+    all[pluginId] = kv;
+    _data['pluginKv'] = all;
+    _commit();
+  }
+
+  void pluginKvRemove(String pluginId, String key) {
+    final all = _map(_data['pluginKv']);
+    final kv = _map(all[pluginId]);
+    kv.remove(key);
+    all[pluginId] = kv;
+    _data['pluginKv'] = all;
+    _commit();
   }
 
   void uninstallPlugin(String id) {

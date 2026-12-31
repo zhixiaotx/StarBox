@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart';
 
 import 'store_service.dart';
@@ -46,6 +47,42 @@ class PluginRuntimeService {
         '${root.path}${Platform.pathSeparator}$safeId${Platform.pathSeparator}$safeVer');
     if (!await dir.exists()) await dir.create(recursive: true);
     return dir;
+  }
+
+  Future<Directory> downloadsDir() async {
+    final docs = await getApplicationDocumentsDirectory();
+    final dir = Directory(
+        '${docs.path}${Platform.pathSeparator}星匣工具箱${Platform.pathSeparator}downloads');
+    if (!await dir.exists()) await dir.create(recursive: true);
+    return dir;
+  }
+
+  Future<PluginInstallResult> installFromAsset({
+    required String id,
+    required String version,
+    required String assetPath,
+    required String sha256,
+  }) async {
+    final data = await rootBundle.load(assetPath);
+    final bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    final expected = sha256.trim().toLowerCase();
+    if (expected.isNotEmpty && StoreService.sha256Bytes(bytes) != expected) {
+      throw Exception('内置插件包校验失败');
+    }
+    final docs = await getApplicationDocumentsDirectory();
+    final zpkDir = Directory(
+        '${docs.path}${Platform.pathSeparator}星匣工具箱${Platform.pathSeparator}zpk');
+    if (!await zpkDir.exists()) await zpkDir.create(recursive: true);
+    final safeId = id.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    final safeVer = version.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    final file = File('${zpkDir.path}${Platform.pathSeparator}$safeId-$safeVer.zpk');
+    await file.writeAsBytes(bytes, flush: false);
+    return installFromZpK(
+      id: id,
+      version: version,
+      zpkPath: file.path,
+      meta: <String, dynamic>{'sha256': expected},
+    );
   }
 
   Future<PluginInstallResult> installFromZpK({
@@ -96,6 +133,8 @@ class PluginRuntimeService {
 
   String _pickEntry(Directory dir, Map<String, dynamic> manifest) {
     final candidates = <String>[];
+    final entry = manifest['entry'];
+    if (entry is String && entry.trim().isNotEmpty) candidates.add(entry.trim());
     final page = manifest['page'];
     if (page is String && page.trim().isNotEmpty) candidates.add(page.trim());
     final ui = manifest['ui'];
@@ -182,8 +221,9 @@ class PluginHostServer {
   final Directory rootDir;
   final String entryRel;
   final String pluginId;
+  final String runtime;
 
-  PluginHostServer._(this._server, this.rootDir, this.entryRel, this.pluginId);
+  PluginHostServer._(this._server, this.rootDir, this.entryRel, this.pluginId, this.runtime);
 
   int get port => _server.port;
 
@@ -196,9 +236,10 @@ class PluginHostServer {
     required String pluginId,
     required Directory rootDir,
     required String entryRel,
+    String runtime = '',
   }) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final host = PluginHostServer._(server, rootDir, entryRel, pluginId);
+    final host = PluginHostServer._(server, rootDir, entryRel, pluginId, runtime);
     server.listen((req) async {
       await host._handle(req);
     });
@@ -219,6 +260,10 @@ class PluginHostServer {
         _send(req, 'application/javascript; charset=utf-8', utf8.encode(_bridgeScript()));
         return;
       }
+      if (rel == '__zc_host.js') {
+        _send(req, 'application/javascript; charset=utf-8', utf8.encode(_zcBridgeScript()));
+        return;
+      }
       final parts = rel.split('/').where((p) => p.isNotEmpty && p != '.').toList();
       if (parts.isEmpty || parts.any((p) => p == '..' || p.contains(':'))) {
         req.response.statusCode = 400;
@@ -236,7 +281,9 @@ class PluginHostServer {
       final bytes = await file.readAsBytes();
       if (rel == entryRel) {
         var html = utf8.decode(bytes, allowMalformed: true);
-        const inject = '<script src="/__starbox_bridge.js"></script>';
+        final inject = runtime == 'android-web'
+            ? '<script src="/__zc_host.js"></script>'
+            : '<script src="/__starbox_bridge.js"></script>';
         final head = RegExp(r'<head[^>]*>', caseSensitive: false).firstMatch(html);
         if (head != null) {
           html = html.substring(0, head.end) + '\n' + inject + '\n' + html.substring(head.end);
@@ -280,6 +327,76 @@ class PluginHostServer {
     if (lower.endsWith('.mp3')) return 'audio/mpeg';
     if (lower.endsWith('.mp4')) return 'video/mp4';
     return 'application/octet-stream';
+  }
+
+  String _zcBridgeScript() {
+    final idJson = jsonEncode(pluginId);
+    return '''
+(function () {
+  'use strict';
+  var PLUGIN_ID = $idJson;
+  var seq = 0;
+  var pending = {};
+  window.__zcHostResolve = function (msg) {
+    if (!msg || !msg.id) return;
+    var p = pending[msg.id];
+    if (!p) return;
+    delete pending[msg.id];
+    if (msg.ok) p.resolve(msg.data);
+    else p.reject(new Error(msg.error || 'ZCAndroid error'));
+  };
+  window.__zcHostDispatchEvent = function (eventName, detail) {
+    try {
+      window.dispatchEvent(new CustomEvent('zcandroid:' + eventName, { detail: detail }));
+    } catch (e) {}
+  };
+  function invoke(method, args) {
+    return new Promise(function (resolve, reject) {
+      var id = 'zc_' + (++seq);
+      pending[id] = { resolve: resolve, reject: reject };
+      try {
+        if (!window.ZCAndroidHost || !window.ZCAndroidHost.postMessage) {
+          throw new Error('ZCAndroid host channel unavailable');
+        }
+        window.ZCAndroidHost.postMessage(JSON.stringify({ id: id, method: method, args: args || [] }));
+      } catch (e) {
+        delete pending[id];
+        reject(e);
+      }
+    });
+  }
+  function bind(method, ns, name) {
+    ns[name] = function () { return invoke(method, Array.prototype.slice.call(arguments)); };
+  }
+  var Z = {};
+  Z.storage = {};
+  bind('storage.get', Z.storage, 'get');
+  bind('storage.set', Z.storage, 'set');
+  bind('storage.remove', Z.storage, 'remove');
+  Z.http = {};
+  bind('http.request', Z.http, 'request');
+  function downloadFn() { return invoke('download.start', Array.prototype.slice.call(arguments)); }
+  downloadFn.start = function () { return invoke('download.start', Array.prototype.slice.call(arguments)); };
+  downloadFn.saveToGallery = function () { return invoke('download.saveToGallery', Array.prototype.slice.call(arguments)); };
+  downloadFn.cancel = function () { return invoke('download.cancel', Array.prototype.slice.call(arguments)); };
+  downloadFn.openLocation = function () { return invoke('download.openLocation', Array.prototype.slice.call(arguments)); };
+  Z.download = downloadFn;
+  Z.app = {};
+  bind('app.toast', Z.app, 'toast');
+  bind('app.copy', Z.app, 'copy');
+  bind('app.readClipboard', Z.app, 'readClipboard');
+  bind('app.getSharedText', Z.app, 'getSharedText');
+  bind('app.openPlugin', Z.app, 'openPlugin');
+  Z.device = {};
+  bind('device.info', Z.device, 'info');
+  bind('device.clipboardSet', Z.device, 'clipboardSet');
+  bind('device.clipboardGet', Z.device, 'clipboardGet');
+  Z.toast = function (t) { return invoke('app.toast', [String(t)]); };
+  Z.copy = function (t) { return invoke('app.copy', [String(t)]); };
+  window.ZCAndroid = Z;
+  window.ZC = Z;
+})();
+''';
   }
 
   String _bridgeScript() {

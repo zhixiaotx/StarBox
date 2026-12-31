@@ -14,6 +14,73 @@ import '../widgets/ui_kit.dart';
 import 'extra_pages.dart';
 import 'plugin_runner_page.dart';
 
+/// 打开内置安卓 Web 插件：从 APK assets 解压安装并进入运行页，无需联网下载。
+Future<void> openBundledAndroidPlugin(BuildContext context, PluginModel plugin) async {
+  final store = StoreService.instance;
+  for (final rec in store.installedPlugins) {
+    if ('${rec['id']}' == plugin.id &&
+        '${rec['installDir'] ?? ''}'.isNotEmpty &&
+        await Directory('${rec['installDir']}').exists()) {
+      if (!context.mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PluginRunnerPage(
+            pluginId: plugin.id,
+            name: plugin.name,
+            installDir: '${rec['installDir']}',
+            entry: '${rec['entry'] ?? ''}',
+            manifest: rec['manifest'] is Map
+                ? Map<String, dynamic>.from(rec['manifest'] as Map)
+                : <String, dynamic>{'runtime': 'android-web'},
+          ),
+        ),
+      );
+      return;
+    }
+  }
+  try {
+    final result = await PluginRuntimeService.instance.installFromAsset(
+      id: plugin.id,
+      version: plugin.version,
+      assetPath: 'assets/${plugin.packagePath}',
+      sha256: plugin.sha256,
+    );
+    final manifest = Map<String, dynamic>.from(result.manifest);
+    manifest.putIfAbsent('runtime', () => 'android-web');
+    store.markPluginInstalled(plugin.id, <String, dynamic>{
+      'name': plugin.name,
+      'version': plugin.version,
+      'author': plugin.author,
+      'categoryName': plugin.categoryName,
+      'icon': plugin.icon,
+      'size': plugin.size,
+      'package': plugin.packagePath,
+      'filePath': '',
+      'sha256': plugin.sha256,
+      'installDir': result.installDir,
+      'entry': result.entry,
+      'runnable': result.runnable,
+      'manifest': manifest,
+    });
+    if (!context.mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PluginRunnerPage(
+          pluginId: plugin.id,
+          name: plugin.name,
+          installDir: result.installDir,
+          entry: result.entry,
+          manifest: manifest,
+        ),
+      ),
+    );
+  } catch (e) {
+    if (context.mounted) showSnack(context, '启动内置插件失败：$e');
+  }
+}
+
 /// 打开已安装插件：必要时把已下载的 .zpk 解压安装，再进入安卓插件运行页。
 Future<void> openInstalledPlugin(BuildContext context, Map<String, dynamic> rec, PluginModel? plugin) async {
   final store = StoreService.instance;
@@ -432,7 +499,10 @@ class _PluginDetailSheetState extends State<_PluginDetailSheet> {
                             children: [
                               starPill(plugin.categoryName),
                               if (plugin.featured) starPill('精选', color: const Color(0xFFFCD34D), bg: const Color(0x1AFBBF24)),
-                              starPill(plugin.standalone ? '独立窗口插件' : '网页增强插件', color: const Color(0xFFC4BCFF), bg: const Color(0x337C6CFF)),
+                              if (plugin.isAndroidWeb)
+                                starPill('安卓内置', color: const Color(0xFF6EE7B7), bg: const Color(0x1F34D399))
+                              else
+                                starPill(plugin.standalone ? '独立窗口插件' : '网页增强插件', color: const Color(0xFFC4BCFF), bg: const Color(0x337C6CFF)),
                               if (installed) starPill(ready ? '已安装' : '已下载', color: const Color(0xFF6EE7B7), bg: const Color(0x1F34D399)),
                             ],
                           ),
@@ -460,19 +530,38 @@ class _PluginDetailSheetState extends State<_PluginDetailSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('下载说明', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                      Text(plugin.isAndroidWeb ? '运行说明' : '下载说明', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
                       const SizedBox(height: 4),
-                      const Text(
-                        '下载的 .zpk 插件包会保存到应用文档目录的「星匣工具箱/zpk」，校验 sha256 后自动解压安装到「星匣工具箱/plugins」并可在安卓端打开运行界面。依赖电脑端 Node/Electron 主进程或 Windows 本地组件（FFmpeg / yt-dlp 等）的功能在安卓端暂不可用。',
-                        style: TextStyle(fontSize: 12, color: StarBoxColors.muted, height: 1.65),
+                      Text(
+                        plugin.isAndroidWeb
+                            ? '该插件为安卓内置 Web 插件，随 APK 内置且无需联网下载；点击「打开运行」会在本地解压并加载界面，启用星匣原生桥接（网络请求、本地存储、下载、剪贴板等），可离线使用。'
+                            : '下载的 .zpk 插件包会保存到应用文档目录的「星匣工具箱/zpk」，校验 sha256 后自动解压安装到「星匣工具箱/plugins」并可在安卓端打开运行界面。依赖电脑端 Node/Electron 主进程或 Windows 本地组件（FFmpeg / yt-dlp 等）的功能在安卓端暂不可用。',
+                        style: const TextStyle(fontSize: 12, color: StarBoxColors.muted, height: 1.65),
                       ),
-                      const SizedBox(height: 6),
-                      Text('当前插件服务器：$serverBase', style: const TextStyle(fontSize: 11.5, color: StarBoxColors.faint)),
+                      if (!plugin.isAndroidWeb) ...[
+                        const SizedBox(height: 6),
+                        Text('当前插件服务器：$serverBase', style: const TextStyle(fontSize: 11.5, color: StarBoxColors.faint)),
+                      ],
                     ],
                   ),
                 ),
                 const SizedBox(height: 16),
-                if (installed) ...[
+                if (plugin.isAndroidWeb) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () => openBundledAndroidPlugin(context, plugin),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF22C55E),
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                      label: const Text('打开运行（安卓内置插件）', style: TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ] else if (installed) ...[
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
@@ -488,6 +577,7 @@ class _PluginDetailSheetState extends State<_PluginDetailSheet> {
                   ),
                   const SizedBox(height: 10),
                 ],
+                if (!plugin.isAndroidWeb) ...[
                 if (task != null && task.unfinished) ...[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(99),
@@ -561,6 +651,7 @@ class _PluginDetailSheetState extends State<_PluginDetailSheet> {
                       label: Text(installed ? '重新下载插件包（${plugin.sizeText}）' : '下载插件包（${plugin.sizeText}）', style: const TextStyle(fontWeight: FontWeight.w700)),
                     ),
                   ),
+                ],
                 ],
                 const SizedBox(height: 10),
                 Row(

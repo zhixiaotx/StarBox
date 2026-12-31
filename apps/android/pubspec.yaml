@@ -25,5 +25,7 @@ flutter:
   assets:
     - assets/brand.png
     - assets/catalog.json
+    - assets/android_plugins.json
+    - assets/bundled_plugins/
     - assets/icons/
     - assets/web/

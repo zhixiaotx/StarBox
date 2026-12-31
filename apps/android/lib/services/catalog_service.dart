@@ -27,8 +27,45 @@ class CatalogService extends ChangeNotifier {
     if (!loadedRemote) {
       await _loadBundled();
     }
+    await _mergeAndroidWebPlugins();
     loading = false;
     notifyListeners();
+  }
+
+  Future<void> _mergeAndroidWebPlugins() async {
+    try {
+      final raw = await rootBundle.loadString('assets/android_plugins.json');
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      final builtIn = (data['plugins'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => PluginModel.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+      if (builtIn.isEmpty) return;
+      final ids = builtIn.map((e) => e.id).toSet();
+      plugins = [
+        ...builtIn,
+        ...plugins.where((p) => !ids.contains(p.id)),
+      ];
+      final knownCategories = categories.map((c) => c.id).toSet();
+      final extraCounts = <String, int>{};
+      final extraNames = <String, String>{};
+      for (final p in builtIn) {
+        if (knownCategories.contains(p.category)) continue;
+        extraCounts[p.category] = (extraCounts[p.category] ?? 0) + 1;
+        extraNames[p.category] = p.categoryName;
+      }
+      if (extraCounts.isNotEmpty) {
+        categories = [
+          ...categories,
+          ...extraCounts.entries.map((e) => CategoryModel(
+                id: e.key,
+                name: extraNames[e.key] ?? e.key,
+                count: e.value,
+              )),
+        ];
+      }
+      source = '$source · +${builtIn.length} 个安卓内置插件';
+    } catch (_) {}
   }
 
   Future<void> _loadBundled() async {

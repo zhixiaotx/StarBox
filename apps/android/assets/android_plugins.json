@@ -1,0 +1,301 @@
+{
+  "schema": 1,
+  "runtime": "android-web",
+  "total": 14,
+  "plugins": [
+    {
+      "id": "com.starbox.m.aistudio",
+      "name": "AI创作与拉片笔记台",
+      "version": "1.0.0",
+      "description": "手机全协议AI创作与拉片笔记工作台：支持 OpenAI Chat / Responses、Claude、Gemini、Ollama 全5协议与14家主流预设，内置爆款图文与字幕拉片、剧本拆解、6平台违禁词体检一键替换、公众号与小红书富文本排版。",
+      "author": "星匣工作室",
+      "category": "AI与创作",
+      "categoryName": "AI与创作",
+      "tags": [
+        "安卓内置"
+      ],
+      "featured": true,
+      "sortWeight": 20000,
+      "icon": "icons/com.starbox.m.aistudio.png",
+      "package": "bundled_plugins/com.starbox.m.aistudio-1.0.0.zpk",
+      "size": 34342,
+      "sha256": "6d59d62360f3b1ce3292ffe558172617c39f23e8951a5829136d177bdca5190b",
+      "downloads": 0,
+      "runtime": "android-web",
+      "entry": "index.html"
+    },
+    {
+      "id": "com.starbox.m.hongguo",
+      "name": "红果免费短剧",
+      "version": "1.2.1",
+      "description": "1:1 沉浸式红果免费短剧手机/平板版：全页面可点击目标智能提前预缓存秒播、原生级 3 滑块 1:1 竖滑换剧、双槽预热零黑屏秒切、手势快进/横滑拖拽、清晰度与满屏切换、线路异常自动兜底、选集抽屉、剧场热播榜、链接直看与全集离线缓存。",
+      "author": "星匣工作室",
+      "category": "短剧与影视",
+      "categoryName": "短剧与影视",
+      "tags": [
+        "安卓内置"
+      ],
+      "featured": true,
+      "sortWeight": 20000,
+      "icon": "icons/com.starbox.m.hongguo.png",
+      "package": "bundled_plugins/com.starbox.m.hongguo-1.2.1.zpk",
+      "size": 96152,
+      "sha256": "9743273b4079206a6e0d24c0f5cdaed915623915eb177b48d72acfe074a4d9ed",
+      "downloads": 0,
+      "runtime": "android-web",
+      "entry": "index.html"
+    },
+    {
+      "id": "com.starbox.m.musicdl",
+      "name": "全网音乐K歌与播客下载器",
+      "version": "1.0.0",
+      "description": "聚合网易云/QQ音乐/酷狗/汽水音乐免费曲目搜索试听下载与LRC歌词保存，支持全民K歌/唱吧公开作品链接解析下载，以及Apple播客搜索、RSS XML与小宇宙/喜马拉雅播客解析播放下载。",
+      "author": "星匣工作室",
+      "category": "音频音乐",
+      "categoryName": "音频音乐",
+      "tags": [
+        "安卓内置"
+      ],
+      "featured": true,
+      "sortWeight": 20000,
+      "icon": "icons/com.starbox.m.musicdl.png",
+      "package": "bundled_plugins/com.starbox.m.musicdl-1.0.0.zpk",
+      "size": 44171,
+      "sha256": "91b4f60efa551f87d4c8b02785ed7bd6e907d65b43016929b820181d66cf7dff",
+      "downloads": 0,
+      "runtime": "android-web",
+      "entry": "index.html"
+    },
+    {
+      "id": "com.starbox.m.novelcomic",
+      "name": "全网小说漫画阅读器",
+      "version": "1.0.0",
+      "description": "全网免费小说电子书与漫画下载阅读器：多源搜书、追更检测、清爽阅读、导出TXT与标准EPUB3、条漫懒加载阅读与批量下载。",
+      "author": "星匣工作室",
+      "category": "小说漫画",
+      "categoryName": "小说漫画",
+      "tags": [
+        "安卓内置"
+      ],
+      "featured": true,
+      "sortWeight": 20000,
+      "icon": "icons/com.starbox.m.novelcomic.png",
+      "package": "bundled_plugins/com.starbox.m.novelcomic-1.0.0.zpk",
+      "size": 34656,
+      "sha256": "29188b059a387a30b6a78d67bb1421fce1edd777ddc9511f36d50ff90b289eec",
+      "downloads": 0,
+      "runtime": "android-web",
+      "entry": "index.html"
+    },
+    {
+      "id": "com.starbox.m.shortdrama",
+      "name": "全网短剧聚合",
+      "version": "1.0.0",
+      "description": "聚合火龙、河马、喜番(快手)、星芽、海外短剧等全网免费短剧源，支持一键搜剧、选集直看与分集/全集下载缓存。",
+      "author": "星匣工作室",
+      "category": "影视短剧",
+      "categoryName": "影视短剧",
+      "tags": [
+        "安卓内置"
+      ],
+      "featured": true,
+      "sortWeight": 20000,
+      "icon": "icons/com.starbox.m.shortdrama.png",
+      "package": "bundled_plugins/com.starbox.m.shortdrama-1.0.0.zpk",
+      "size": 29537,
+      "sha256": "86e4009528b79e1e28cd05de89d2d69453fe5264e17204825d03de8ece51c049",
+      "downloads": 0,
+      "runtime": "android-web",
+      "entry": "index.html"
+    },
+    {
+      "id": "com.starbox.m.sniffer",
+      "name": "手机万能网页媒体嗅探与M3U8下载器",
+      "version": "1.0.0",
+      "description": "输入网页链接或粘贴网页源码，深度嗅探页面中的MP4、M3U8、MPD、MP3与高清图片（支持转义JSON、Unicode与Base64还原），完整解析Master与Media M3U8多清晰度、分片、AES密钥及相对路径，选择画质后调用原生下载器合并保存。",
+      "author": "星匣工作室",
+      "category": "媒体工具",
+      "categoryName": "媒体工具",
+      "tags": [
+        "安卓内置"
+      ],
+      "featured": true,
+      "sortWeight": 20000,
+      "icon": "icons/com.starbox.m.sniffer.png",
+      "package": "bundled_plugins/com.starbox.m.sniffer-1.0.0.zpk",
+      "size": 29085,
+      "sha256": "86a15fd0ea08a97ddf78fa65d92ea49092f108b11b2410fe58c6e3e4500ca90d",
+      "downloads": 0,
+      "runtime": "android-web",
+      "entry": "index.html"
+    },
+    {
+      "id": "com.starbox.m.videodl",
+      "name": "全网短视频无水印极速下载器",
+      "version": "1.0.0",
+      "description": "粘贴或通过系统分享传入短视频链接与口令，自动识别抖音、快手、小红书、B站、微博、知乎、TikTok、YouTube、Instagram、Twitter等平台并解析无水印高清视频与图集，一键保存到手机相册。",
+      "author": "星匣工作室",
+      "category": "视频下载",
+      "categoryName": "视频下载",
+      "tags": [
+        "安卓内置"
+      ],
+      "featured": true,
+      "sortWeight": 20000,
+      "icon": "icons/com.starbox.m.videodl.png",
+      "package": "bundled_plugins/com.starbox.m.videodl-1.0.0.zpk",
+      "size": 32689,
+      "sha256": "fbbc158d05b8dc772ea4df483bab0cd53f8c421f3d604ae6665193a5315002d4",
+      "downloads": 0,
+      "runtime": "android-web",
+      "entry": "index.html"
+    },
+    {
+      "id": "com.starbox.m.woodcalc",
+      "name": "万能换算与查询计算器",
+      "version": "1.0.0",
+      "description": "一个木函计算换算合集：10 类单位换算、汇率、房贷明细、个税年终奖、亲戚称呼、BMI、日期差、人民币大写、进制、科学计算、颜色、号段区号、农历节气、折扣 AA、尺码对照。",
+      "author": "星匣工作室",
+      "category": "一个木函",
+      "categoryName": "一个木函",
+      "tags": [
+        "安卓内置"
+      ],
+      "featured": true,
+      "sortWeight": 20000,
+      "icon": "icons/com.starbox.m.woodcalc.png",
+      "package": "bundled_plugins/com.starbox.m.woodcalc-1.0.0.zpk",
+      "size": 43235,
+      "sha256": "f9bbe26a248aacf3150451ace548b4825a7984ac615e68774cf7aaa86fc49af2",
+      "downloads": 0,
+      "runtime": "android-web",
+      "entry": "index.html"
+    },
+    {
+      "id": "com.starbox.m.woodhub",
+      "name": "一个木函聚合百宝箱",
+      "version": "1.0.0",
+      "description": "一个木函 92 合一全能工具索引：汇总图片工坊、硬件日常、万能换算、文字编码、网页提取五大轻插件，支持拼音首字母秒搜、分类筛选、收藏置顶、最近使用与一键直达任意工具。",
+      "author": "星匣工作室",
+      "category": "一个木函",
+      "categoryName": "一个木函",
+      "tags": [
+        "安卓内置"
+      ],
+      "featured": true,
+      "sortWeight": 20000,
+      "icon": "icons/com.starbox.m.woodhub.png",
+      "package": "bundled_plugins/com.starbox.m.woodhub-1.0.0.zpk",
+      "size": 17197,
+      "sha256": "ac663abf2815712be6237cf09c01855bb3202f58b479b284ac3b87539c8d3d59",
+      "downloads": 0,
+      "runtime": "android-web",
+      "entry": "index.html"
+    },
+    {
+      "id": "com.starbox.m.woodhw",
+      "name": "手机硬件与日常测绘箱",
+      "version": "1.0.0",
+      "description": "一个木函硬件与日常工具合集：尺子、量角器、水平仪、指南针、分贝仪、手电筒 SOS、弹幕 LED、翻页时钟、坏点检测、网速、设备信息、白噪音、番茄钟、秒表、转盘。",
+      "author": "星匣工作室",
+      "category": "一个木函",
+      "categoryName": "一个木函",
+      "tags": [
+        "安卓内置"
+      ],
+      "featured": true,
+      "sortWeight": 20000,
+      "icon": "icons/com.starbox.m.woodhw.png",
+      "package": "bundled_plugins/com.starbox.m.woodhw-1.0.0.zpk",
+      "size": 40665,
+      "sha256": "8b14574e72132b6350feaf75958c6b17ad697df616c641b4f61e6eaf373b82dc",
+      "downloads": 0,
+      "runtime": "android-web",
+      "entry": "index.html"
+    },
+    {
+      "id": "com.starbox.m.woodimg",
+      "name": "全能图片工坊",
+      "version": "1.0.0",
+      "description": "一个木函图片工具合集：压缩转换、长图拼接、九宫格、取色、水印、隐写、二维码、条形码、GIF、EXIF、证件照等 15 个纯本地图片工具。",
+      "author": "星匣工作室",
+      "category": "一个木函",
+      "categoryName": "一个木函",
+      "tags": [
+        "安卓内置"
+      ],
+      "featured": true,
+      "sortWeight": 20000,
+      "icon": "icons/com.starbox.m.woodimg.png",
+      "package": "bundled_plugins/com.starbox.m.woodimg-1.0.0.zpk",
+      "size": 39905,
+      "sha256": "8e90640bf42a56c4695852f223f21a67542b86df1c516b9356c70ab234577051",
+      "downloads": 0,
+      "runtime": "android-web",
+      "entry": "index.html"
+    },
+    {
+      "id": "com.starbox.m.woodtext",
+      "name": "文字处理与编码趣味箱",
+      "version": "1.0.0",
+      "description": "一个木函文字与编码合集：字数排版、繁简/火星文/花式字体、中英文摩斯电码、Base64/URL/Unicode/HTML编解码、MD5/SHA/HMAC哈希、逐行Diff、正则测试、JSON美化、密码生成、去重排序、汉字转拼音、颜文字、营销号/检讨书/藏头诗、进制与Markdown预览等25个工具。",
+      "author": "星匣工作室",
+      "category": "一个木函",
+      "categoryName": "一个木函",
+      "tags": [
+        "安卓内置"
+      ],
+      "featured": true,
+      "sortWeight": 20000,
+      "icon": "icons/com.starbox.m.woodtext.png",
+      "package": "bundled_plugins/com.starbox.m.woodtext-1.0.0.zpk",
+      "size": 55128,
+      "sha256": "4c239b69b5f1bd6b8dc245d9feb501d2a412d7b755d4faa9e783b946a4b9a315",
+      "downloads": 0,
+      "runtime": "android-web",
+      "entry": "index.html"
+    },
+    {
+      "id": "com.starbox.m.woodweb",
+      "name": "网页提取与极客轻工具",
+      "version": "1.0.0",
+      "description": "一个木函网页与极客轻工具合集：网页源码/链接/图片提取、阅读模式长图、B站抖音快手小红书封面文案、短链追踪、HTTP诊断、DNS与IP归属、UA伪装、已装应用与APK提取、剪贴板本、倒计时、书签导航、语音朗读、JWT/Cron/CIDR等22个工具。",
+      "author": "星匣工作室",
+      "category": "一个木函",
+      "categoryName": "一个木函",
+      "tags": [
+        "安卓内置"
+      ],
+      "featured": true,
+      "sortWeight": 20000,
+      "icon": "icons/com.starbox.m.woodweb.png",
+      "package": "bundled_plugins/com.starbox.m.woodweb-1.0.0.zpk",
+      "size": 44665,
+      "sha256": "326a6788975b6061ffda9b15fc67358af94e4345732c8ae37fc64622f46bb905",
+      "downloads": 0,
+      "runtime": "android-web",
+      "entry": "index.html"
+    },
+    {
+      "id": "com.starbox.m.wuyin",
+      "name": "无印去水印",
+      "version": "1.0.0",
+      "description": "无印短视频去水印工具：自动识别22大主流平台链接（抖音、快手、小红书、B站、微博、皮皮虾、西瓜、微视、最右、火山、度小视、皮皮搞笑、梨视频、虎牙、A站、绿洲、逗拍、美拍、全民K歌、六间房、新片场、好看视频），支持无水印视频解析、图集提取、批量解析、抖音主页批量解析与图集文件夹下载管理。",
+      "author": "星匣工作室",
+      "category": "视频下载",
+      "categoryName": "视频下载",
+      "tags": [
+        "安卓内置"
+      ],
+      "featured": true,
+      "sortWeight": 20000,
+      "icon": "icons/com.starbox.m.wuyin.png",
+      "package": "bundled_plugins/com.starbox.m.wuyin-1.0.0.zpk",
+      "size": 101436,
+      "sha256": "4ab3e6faab7c745aadec0cae72925cbb23b24597f1b5ac547356573f1d8d4e78",
+      "downloads": 0,
+      "runtime": "android-web",
+      "entry": "index.html"
+    }
+  ]
+}

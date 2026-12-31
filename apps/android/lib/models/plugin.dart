@@ -16,6 +16,8 @@ class PluginModel {
   final int size;
   final String sha256;
   final int downloads;
+  final String runtime;
+  final String entry;
 
   const PluginModel({
     required this.id,
@@ -35,6 +37,8 @@ class PluginModel {
     required this.size,
     required this.sha256,
     required this.downloads,
+    this.runtime = '',
+    this.entry = '',
   });
 
   factory PluginModel.fromJson(Map<String, dynamic> json) {
@@ -56,8 +60,12 @@ class PluginModel {
       size: (json['size'] as num?)?.toInt() ?? 0,
       sha256: (json['sha256'] ?? '').toString(),
       downloads: (json['downloads'] as num?)?.toInt() ?? 0,
+      runtime: (json['runtime'] ?? '').toString(),
+      entry: (json['entry'] ?? '').toString(),
     );
   }
+
+  bool get isAndroidWeb => runtime == 'android-web';
 
   String get packageName => packagePath.split('/').last;
 
