@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#0b0d14" />
+<title>星匣工具箱 · 本地工具</title>
+<style>
+  :root { --bg:#0b0d14; --soft:#10131d; --panel:#131725; --border:rgba(255,255,255,.08); --text:#e9ecf7; --muted:#8d95ad; --faint:#5f6780; --accent:#7c6cff; --accent2:#22d3ee; --mono:"Cascadia Code",Consolas,monospace; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; padding:14px 14px 40px; background:var(--bg); color:var(--text); font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif; font-size:14px; line-height:1.6; }
+  h1 { font-size:18px; margin:2px 0 2px; letter-spacing:.4px; }
+  .sub { color:var(--muted); font-size:12.5px; margin:0 0 14px; }
+  .tabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+  .chip { padding:6px 12px; border-radius:999px; background:rgba(255,255,255,.045); border:1px solid var(--border); color:var(--muted); font-size:12.5px; cursor:pointer; }
+  .chip.active { background:rgba(124,108,255,.16); border-color:rgba(124,108,255,.5); color:#ddd8ff; font-weight:600; }
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:16px; }
+  .panel h3 { margin:0 0 4px; font-size:16px; }
+  .tip { font-size:12px; color:var(--muted); margin:0 0 12px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; align-items:center; }
+  button.btn { padding:8px 14px; border-radius:10px; border:1px solid transparent; font-size:13px; font-weight:600; cursor:pointer; background:rgba(255,255,255,.06); border-color:var(--border); color:var(--text); }
+  button.btn.primary { background:linear-gradient(135deg,#7c6cff,#5b8cff 55%,#22d3ee 130%); color:#fff; border:none; }
+  textarea, input[type=text], input[type=number], input[type=datetime-local], select { width:100%; padding:10px 12px; border-radius:10px; background:var(--soft); border:1px solid var(--border); color:var(--text); font-family:var(--mono); font-size:13px; outline:none; }
+  textarea { min-height:120px; resize:vertical; line-height:1.55; }
+  input.sm, select.sm { width:auto; flex:1; min-width:120px; }
+  textarea:focus, input:focus { border-color:rgba(124,108,255,.6); }
+  pre.out { margin:12px 0 0; padding:12px; border-radius:10px; background:var(--soft); border:1px solid var(--border); font-family:var(--mono); font-size:12px; white-space:pre-wrap; word-break:break-all; max-height:260px; overflow:auto; }
+  pre.out.error { color:#fca5a5; border-color:rgba(248,113,113,.35); }
+  .stats { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-top:12px; }
+  .stat { padding:10px 12px; border-radius:10px; background:var(--soft); border:1px solid var(--border); }
+  .stat b { display:block; font-size:17px; }
+  .stat span { font-size:11.5px; color:var(--faint); }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+  <h1>本地工具</h1>
+  <p class="sub">全部在本机离线处理，内容不会上传</p>
+  <div class="tabs" id="tabs"></div>
+  <div class="panel" id="panels"></div>
+  <script>
+  (function () {
+    'use strict';
+    var TOOLS = [
+      { id: 'json', name: 'JSON 格式化', icon: '{ }' },
+      { id: 'base64', name: 'Base64 编解码', icon: 'B64' },
+      { id: 'url', name: 'URL 编解码', icon: '%' },
+      { id: 'time', name: '时间戳转换', icon: '时' },
+      { id: 'hash', name: '哈希计算', icon: '#' },
+      { id: 'text', name: '文本统计', icon: '文' },
+      { id: 'regex', name: '正则测试', icon: '.*' }
+    ];
+    var PANELS = {
+      json: '<div data-p="json"><h3>JSON 格式化</h3><p class="tip">格式化、压缩或校验 JSON 语法。</p><div class="row"><button class="btn primary" data-a="json-format">格式化</button><button class="btn" data-a="json-minify">压缩</button><button class="btn" data-a="copy" data-t="jsonOut">复制结果</button><button class="btn" data-a="json-clear">清空</button></div><textarea id="jsonIn" placeholder=\'{"brand":"星匣工具箱"}\'></textarea><pre class="out" id="jsonOut">结果会显示在这里</pre></div>',
+      base64: '<div data-p="base64" hidden><h3>Base64 编解码</h3><p class="tip">完整支持中文与 Emoji（UTF-8）。</p><textarea id="b64In" placeholder="输入要编码或解码的文本…"></textarea><div class="row" style="margin-top:10px"><button class="btn primary" data-a="b64-enc">编码</button><button class="btn" data-a="b64-dec">解码</button><button class="btn" data-a="copy" data-t="b64Out">复制结果</button></div><pre class="out" id="b64Out">结果会显示在这里</pre></div>',
+      url: '<div data-p="url" hidden><h3>URL 编解码</h3><p class="tip">对 URL 参数做 encodeURIComponent / decodeURIComponent。</p><textarea id="urlIn" placeholder="https://example.com/?q=星匣 工具箱"></textarea><div class="row" style="margin-top:10px"><button class="btn primary" data-a="url-enc">编码</button><button class="btn" data-a="url-dec">解码</button><button class="btn" data-a="copy" data-t="urlOut">复制结果</button></div><pre class="out" id="urlOut">结果会显示在这里</pre></div>',
+      time: '<div data-p="time" hidden><h3>时间戳转换</h3><p class="tip">自动识别 10 位（秒）与 13 位（毫秒）时间戳。</p><div class="row"><input class="sm" id="tsIn" type="number" inputmode="numeric" placeholder="例如 1767225600" /><button class="btn primary" data-a="ts-go">转换</button><button class="btn" data-a="ts-now">当前时间</button></div><pre class="out" id="tsOut">输入时间戳后点击转换</pre><div class="row" style="margin-top:12px"><input class="sm" id="dtIn" type="datetime-local" /><button class="btn" data-a="dt-go">日期时间 → 时间戳</button></div></div>',
+      hash: '<div data-p="hash" hidden><h3>哈希计算</h3><p class="tip">使用 WebCrypto 计算，内容不会离开本机。</p><div class="row"><select class="sm" id="hashAlgo"><option value="SHA-256">SHA-256</option><option value="SHA-1">SHA-1</option><option value="SHA-512">SHA-512</option></select><button class="btn primary" data-a="hash-go">计算</button><button class="btn" data-a="copy" data-t="hashOut">复制结果</button></div><textarea id="hashIn" placeholder="输入要计算哈希的文本…"></textarea><pre class="out" id="hashOut">结果会显示在这里</pre></div>',
+      text: '<div data-p="text" hidden><h3>文本统计</h3><p class="tip">实时统计字数、词数、行数与 UTF-8 字节数。</p><textarea id="txtIn" placeholder="在这里输入或粘贴文本…"></textarea><div class="stats" id="txtStats"></div></div>',
+      regex: '<div data-p="regex" hidden><h3>正则测试</h3><p class="tip">输入正则表达式和测试文本，实时查看匹配结果。</p><div class="row"><input class="sm" id="rePat" type="text" value="\\d+" placeholder="正则表达式" /><input class="sm" id="reFlags" type="text" value="g" placeholder="flags" style="max-width:90px" /></div><textarea id="reIn">星匣工具箱 1.0.0 发布于 2026-12-31，共 282 个插件。</textarea><pre class="out" id="reOut">匹配结果会显示在这里</pre></div>'
+    };
+    var current = 'json';
+    var tabs = document.getElementById('tabs');
+    var panels = document.getElementById('panels');
+    tabs.innerHTML = TOOLS.map(function (t) { return '<button class="chip" data-tab="' + t.id + '">' + t.icon + ' ' + t.name + '</button>'; }).join('');
+    panels.innerHTML = TOOLS.map(function (t) { return PANELS[t.id]; }).join('');
+
+    function setActive() {
+      Array.prototype.forEach.call(tabs.children, function (b) { b.classList.toggle('active', b.dataset.tab === current); });
+      Array.prototype.forEach.call(panels.children, function (p) { p.hidden = p.dataset.p !== current; });
+      if (current === 'text') stats();
+      if (current === 'regex') regex();
+    }
+    tabs.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-tab]');
+      if (b) { current = b.dataset.tab; setActive(); }
+    });
+
+    function out(id, text, err) { var el = document.getElementById(id); el.textContent = text; el.classList.toggle('error', !!err); }
+    function copy(id) {
+      var text = document.getElementById(id).textContent || '';
+      if (!text) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text); return; }
+      var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (e) {} ta.remove();
+    }
+    function bytesToB64(bytes) {
+      var bin = '';
+      for (var i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      return btoa(bin);
+    }
+    function utf8Decode(bytes) { return new TextDecoder('utf-8').decode(bytes); }
+
+    panels.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-a]');
+      if (!b) return;
+      var a = b.dataset.a;
+      try {
+        if (a === 'copy') { copy(b.dataset.t); return; }
+        if (a === 'json-format' || a === 'json-minify') {
+          var raw = document.getElementById('jsonIn').value.trim();
+          if (!raw) return out('jsonOut', '请先输入 JSON 文本', true);
+          var obj = JSON.parse(raw);
+          out('jsonOut', a === 'json-format' ? JSON.stringify(obj, null, 2) : JSON.stringify(obj));
+        }
+        if (a === 'json-clear') { document.getElementById('jsonIn').value = ''; out('jsonOut', '结果会显示在这里'); }
+        if (a === 'b64-enc') out('b64Out', bytesToB64(new TextEncoder().encode(document.getElementById('b64In').value)));
+        if (a === 'b64-dec') {
+          var bin = atob(document.getElementById('b64In').value.trim());
+          var bytes = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          out('b64Out', utf8Decode(bytes));
+        }
+        if (a === 'url-enc') out('urlOut', encodeURIComponent(document.getElementById('urlIn').value));
+        if (a === 'url-dec') out('urlOut', decodeURIComponent(document.getElementById('urlIn').value.trim()));
+        if (a === 'ts-go') {
+          var raw = String(document.getElementById('tsIn').value || '').trim();
+          if (!raw) return out('tsOut', '请输入时间戳', true);
+          var num = Number(raw); if (!isFinite(num)) return out('tsOut', '请输入数字时间戳', true);
+          var ms = Math.abs(num) < 1e12 ? num * 1000 : num;
+          var d = new Date(ms); if (isNaN(d.getTime())) return out('tsOut', '时间戳超出范围', true);
+          out('tsOut', '本地时间：' + d.toLocaleString('zh-CN', { hour12: false }) + '\nISO 8601：' + d.toISOString() + '\n秒级时间戳：' + Math.floor(ms / 1000) + '\n毫秒时间戳：' + ms);
+        }
+        if (a === 'ts-now') { document.getElementById('tsIn').value = String(Math.floor(Date.now() / 1000)); b.dataset.a = 'ts-go'; b.click(); b.dataset.a = 'ts-now'; }
+        if (a === 'dt-go') {
+          var v = document.getElementById('dtIn').value; if (!v) return out('tsOut', '请先选择日期时间', true);
+          var m = new Date(v).getTime();
+          out('tsOut', '日期时间：' + v.replace('T', ' ') + '\n秒级时间戳：' + Math.floor(m / 1000) + '\n毫秒时间戳：' + m);
+        }
+        if (a === 'hash-go') {
+          var algo = document.getElementById('hashAlgo').value;
+          var data = new TextEncoder().encode(document.getElementById('hashIn').value);
+          if (!window.crypto || !crypto.subtle) return out('hashOut', '当前环境不支持 WebCrypto', true);
+          crypto.subtle.digest(algo, data).then(function (buf) {
+            var hex = ''; var arr = new Uint8Array(buf);
+            for (var i = 0; i < arr.length; i++) hex += arr[i].toString(16).padStart(2, '0');
+            out('hashOut', hex);
+          }).catch(function (err) { out('hashOut', '计算失败：' + err.message, true); });
+        }
+      } catch (err) {
+        var map = { 'json-format': 'jsonOut', 'json-minify': 'jsonOut', 'b64-dec': 'b64Out', 'url-dec': 'urlOut' };
+        if (map[a]) out(map[a], '处理失败：' + (err.message || err), true);
+      }
+    });
+
+    function stats() {
+      var text = document.getElementById('txtIn').value;
+      var chars = Array.from(text).length;
+      var noSpace = Array.from(text.replace(/\s+/g, '')).length;
+      var cjk = (text.match(/[\u3400-\u9fff\uf900-\ufaff]/g) || []).length;
+      var words = (text.match(/[A-Za-z0-9_'-]+/g) || []).length + cjk;
+      var lines = text ? text.split(/\r\n|\r|\n/).length : 0;
+      var bytes = new TextEncoder().encode(text).length;
+      var mins = Math.max(0, Math.ceil((cjk + words * 0.5) / 300));
+      document.getElementById('txtStats').innerHTML = [['字符数', chars], ['不含空白', noSpace], ['词数', words], ['行数', lines], ['UTF-8 字节', bytes], ['中文字符', cjk], ['预计阅读', mins ? mins + ' 分钟' : '<1 分钟']].map(function (x) {
+        return '<div class="stat"><b>' + x[1] + '</b><span>' + x[0] + '</span></div>';
+      }).join('');
+    }
+    document.getElementById('txtIn').addEventListener('input', stats);
+
+    function regex() {
+      var pat = document.getElementById('rePat').value;
+      var flags = document.getElementById('reFlags').value;
+      var text = document.getElementById('reIn').value;
+      if (!pat) return out('reOut', '请输入正则表达式');
+      try {
+        var re = new RegExp(pat, flags.indexOf('g') >= 0 ? flags : flags + 'g');
+        var list = [], m; var guard = 0;
+        while ((m = re.exec(text)) && guard < 200) {
+          list.push((list.length + 1) + '. [' + m.index + '] ' + JSON.stringify(m[0]));
+          if (m[0] === '') re.lastIndex++;
+          guard++;
+        }
+        out('reOut', list.length ? '共匹配到 ' + list.length + ' 处：\n' + list.join('\n') : '没有匹配到内容');
+      } catch (err) { out('reOut', '正则表达式错误：' + err.message, true); }
+    }
+    document.getElementById('rePat').addEventListener('input', regex);
+    document.getElementById('reFlags').addEventListener('input', regex);
+    document.getElementById('reIn').addEventListener('input', regex);
+
+    setActive();
+  })();
+  </script>
+</body>
+</html>

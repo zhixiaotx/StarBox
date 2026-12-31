@@ -1,0 +1,175 @@
+{
+  "schema": 1,
+  "brand": "星匣工具箱",
+  "platform": "win32-x64",
+  "generatedAt": "2026-12-31T06:02:59.996Z",
+  "total": 5,
+  "components": [
+    {
+      "id": "yt-dlp",
+      "name": "yt-dlp",
+      "description": "开源的音视频下载工具（Unlicense 公有领域许可），YouTube、Instagram 等插件用它解析和下载。",
+      "category": "runtime",
+      "homepage": "https://github.com/yt-dlp/yt-dlp",
+      "usedBy": "YouTube、Instagram 等站点的解析与下载（约 10 个插件依赖）",
+      "forceUpdate": true,
+      "minVersion": "",
+      "versions": [
+        {
+          "version": "2026.12.12",
+          "platform": "win32-x64",
+          "channel": "stable",
+          "executable": "yt-dlp.exe",
+          "sha256": "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
+          "size": 23676803,
+          "notes": "官方发布 2026.12.12（yt-dlp.exe，SHA-256 校验通过；修复 YouTube n-challenge 解析，搭配 web_embedded 可正常下载）",
+          "publishedAt": 1798132354,
+          "package": "packages/yt-dlp/2026.12.12/yt-dlp.exe"
+        },
+        {
+          "version": "2026.10.26",
+          "platform": "win32-x64",
+          "channel": "stable",
+          "executable": "yt-dlp.exe",
+          "sha256": "f5389d3698ecde4ef06f4e6b1ce0294fe9ac1396228c8990b8d3416d6d177a7d",
+          "size": 23575744,
+          "notes": "官方发布 2026.10.26（yt-dlp.exe）",
+          "publishedAt": 1794379846,
+          "package": "packages/yt-dlp/2026.10.26/yt-dlp.exe"
+        }
+      ],
+      "latest": {
+        "version": "2026.12.12",
+        "platform": "win32-x64",
+        "executable": "yt-dlp.exe",
+        "sha256": "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
+        "size": 23676803,
+        "package": "packages/yt-dlp/2026.12.12/yt-dlp.exe"
+      }
+    },
+    {
+      "id": "sandboxie-plus",
+      "name": "Sandboxie-Plus 沙盒引擎",
+      "description": "开源 Windows 内核隔离沙盒（GPLv3，sandboxie-plus/Sandboxie），程序多开器用于剪映 11.9+ / CapCut 等多重校验软件的独立双开。",
+      "category": "runtime",
+      "homepage": "",
+      "usedBy": "程序多开与独立沙盒环境（程序多开器插件）",
+      "forceUpdate": false,
+      "minVersion": "",
+      "versions": [
+        {
+          "version": "1.19.2",
+          "platform": "win32-x64",
+          "channel": "stable",
+          "executable": "Sandboxie-Plus-x64-v1.19.2.exe",
+          "sha256": "5ae95088171a4b57fc0263add36a576e3218abc2ab2e93197d82b84f2892773d",
+          "size": 25620552,
+          "notes": "官方原版签名安装包 v1.19.2（SHA-256 与 GitHub Releases 核对一致，Authenticode 签名 Valid），安装 SbieDrv.sys 内核驱动需管理员 UAC 授权一次。",
+          "publishedAt": 1798132317,
+          "package": "packages/sandboxie-plus/1.19.2/Sandboxie-Plus-x64-v1.19.2.exe"
+        }
+      ],
+      "latest": {
+        "version": "1.19.2",
+        "platform": "win32-x64",
+        "executable": "Sandboxie-Plus-x64-v1.19.2.exe",
+        "sha256": "5ae95088171a4b57fc0263add36a576e3218abc2ab2e93197d82b84f2892773d",
+        "size": 25620552,
+        "package": "packages/sandboxie-plus/1.19.2/Sandboxie-Plus-x64-v1.19.2.exe"
+      }
+    },
+    {
+      "id": "ffmpeg",
+      "name": "FFmpeg",
+      "description": "音视频处理与直播录制依赖，Gyan 8.1.2 full build（含 libx264）",
+      "category": "runtime",
+      "homepage": "https://ffmpeg.org/download.html",
+      "usedBy": "音视频处理、直播录制、转码与合并（约 50 个插件依赖）",
+      "forceUpdate": false,
+      "minVersion": "",
+      "versions": [
+        {
+          "version": "8.1.2",
+          "platform": "win32-x64",
+          "channel": "stable",
+          "executable": "ffmpeg.exe",
+          "sha256": "ad8f211bc894755e0061c55ab280ae00e8d3d4f15a8cc4372b24cfa247b5942e",
+          "size": 242496512,
+          "notes": "GPL build",
+          "publishedAt": 1794166643,
+          "package": "packages/ffmpeg/8.1.2/ffmpeg.exe"
+        }
+      ],
+      "latest": {
+        "version": "8.1.2",
+        "platform": "win32-x64",
+        "executable": "ffmpeg.exe",
+        "sha256": "ad8f211bc894755e0061c55ab280ae00e8d3d4f15a8cc4372b24cfa247b5942e",
+        "size": 242496512,
+        "package": "packages/ffmpeg/8.1.2/ffmpeg.exe"
+      }
+    },
+    {
+      "id": "quickjs",
+      "name": "QuickJS",
+      "description": "轻量 JavaScript 运行时（quickjs-ng，MIT 许可），yt-dlp 解析 YouTube 时用它执行播放器脚本。",
+      "category": "runtime",
+      "homepage": "https://github.com/quickjs-ng/quickjs",
+      "usedBy": "yt-dlp 解析 YouTube 时执行播放器脚本",
+      "forceUpdate": false,
+      "minVersion": "",
+      "versions": [
+        {
+          "version": "0.18.0",
+          "platform": "win32-x64",
+          "channel": "stable",
+          "executable": "qjs.exe",
+          "sha256": "ff03398d74ea6e6bd3a8e58058f7003225abcac229d7d57775b7aaae812a49c7",
+          "size": 1873152,
+          "notes": "官方发布 v0.18.0（qjs-windows-x86_64.exe）",
+          "publishedAt": 1794379810,
+          "package": "packages/quickjs/0.18.0/qjs.exe"
+        }
+      ],
+      "latest": {
+        "version": "0.18.0",
+        "platform": "win32-x64",
+        "executable": "qjs.exe",
+        "sha256": "ff03398d74ea6e6bd3a8e58058f7003225abcac229d7d57775b7aaae812a49c7",
+        "size": 1873152,
+        "package": "packages/quickjs/0.18.0/qjs.exe"
+      }
+    },
+    {
+      "id": "librempeg",
+      "name": "红果解码器",
+      "description": "把红果短剧的 ByteVC2 片源转成 H.264 的解码工具（Librempeg 精简构建，AGPLv3+）",
+      "category": "runtime",
+      "homepage": "",
+      "usedBy": "红果短剧 ByteVC2 片源转码（红果短剧插件）",
+      "forceUpdate": false,
+      "minVersion": "",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "platform": "win32-x64",
+          "channel": "stable",
+          "executable": "librempeg.exe",
+          "sha256": "e800739431a37ac48be7cb13ace7a70324c9ed3dbcbc763784cc31fbad411a98",
+          "size": 10219520,
+          "notes": "首次发布：基于 Librempeg 提交 cb1f8f3e 构建，带 bvc2 解码器与 libx264。AGPLv3+（含 GPL 的 x264），源码 https://github.com/librempeg/librempeg/tree/cb1f8f3eef84999e61b27e2d44664858179bc240",
+          "publishedAt": 1795416766,
+          "package": "packages/librempeg/1.0.0/librempeg.exe"
+        }
+      ],
+      "latest": {
+        "version": "1.0.0",
+        "platform": "win32-x64",
+        "executable": "librempeg.exe",
+        "sha256": "e800739431a37ac48be7cb13ace7a70324c9ed3dbcbc763784cc31fbad411a98",
+        "size": 10219520,
+        "package": "packages/librempeg/1.0.0/librempeg.exe"
+      }
+    }
+  ]
+}

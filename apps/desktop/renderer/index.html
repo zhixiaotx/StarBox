@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' starbox-icon: data:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>星匣工具箱</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="34" height="34">
+            <defs>
+              <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#8b7bff" />
+                <stop offset="100%" stop-color="#22d3ee" />
+              </linearGradient>
+            </defs>
+            <rect x="5" y="11" width="38" height="31" rx="9" fill="none" stroke="url(#brandGrad)" stroke-width="3.2" />
+            <path d="M24 15.5l3.1 6.6 7.2.9-5.3 5 1.4 7.2L24 31.7l-6.4 3.5 1.4-7.2-5.3-5 7.2-.9z" fill="url(#brandGrad)" />
+            <circle cx="38" cy="11" r="2.4" fill="#22d3ee" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-name">星匣工具箱</div>
+          <div class="brand-sub">StarBox Desktop</div>
+        </div>
+      </div>
+
+      <nav class="nav" id="nav">
+        <button class="nav-item active" data-view="home">
+          <span class="nav-ico">◆</span><span>首页</span>
+        </button>
+        <button class="nav-item" data-view="market">
+          <span class="nav-ico">✦</span><span>插件中心</span>
+        </button>
+        <button class="nav-item" data-view="components">
+          <span class="nav-ico">⧉</span><span>组件中心</span>
+          <span class="nav-count" id="componentCount">0</span>
+        </button>
+        <button class="nav-item" data-view="installed">
+          <span class="nav-ico">▣</span><span>已安装</span>
+          <span class="nav-count" id="installedCount">0</span>
+        </button>
+        <button class="nav-item" data-view="tools">
+          <span class="nav-ico">⚒</span><span>本地工具</span>
+        </button>
+        <button class="nav-item" data-view="downloads">
+          <span class="nav-ico">↓</span><span>下载任务</span>
+          <span class="nav-count" id="downloadCount">0</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <span class="nav-ico">⚙</span><span>设置</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="foot-card">
+          <div class="foot-title">本地优先 · 兼容旧插件</div>
+          <div class="foot-desc">全新星匣宿主，可加载去品牌后的 zpk 插件包</div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="pageTitle">首页</h1>
+          <p id="pageSubtitle" class="page-subtitle">欢迎使用星匣工具箱</p>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn ghost" id="topInstallFile">从文件安装</button>
+          <button class="btn primary" id="topOpenDir">下载目录</button>
+        </div>
+      </header>
+
+      <div class="content" id="content">
+        <!-- 首页 -->
+        <section class="view" data-view="home">
+          <div class="hero">
+            <div class="hero-glow"></div>
+            <div class="hero-body">
+              <div class="hero-tag">STARBOX · 三端统一</div>
+              <h2>把好用的工具，收进同一个星匣</h2>
+              <p>插件市场精选工具、视频号下载、批量解析与下载队列，一个电脑端全部装下。</p>
+              <div class="hero-actions">
+                <button class="btn primary lg" data-goto="market">浏览插件中心</button>
+                <button class="btn ghost lg" data-goto="tools">打开本地工具</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="stat-grid" id="statGrid"></div>
+
+          <div class="section-head">
+            <h3>精选插件</h3>
+            <button class="link-btn" data-goto="market">查看全部 →</button>
+          </div>
+          <div class="plugin-grid" id="featuredGrid"></div>
+
+          <div class="section-head">
+            <h3>快捷工具</h3>
+            <button class="link-btn" data-goto="tools">全部工具 →</button>
+          </div>
+          <div class="quick-tools" id="quickTools"></div>
+        </section>
+
+        <!-- 插件中心 -->
+        <section class="view" data-view="market" hidden>
+          <div class="market-toolbar">
+            <div class="search-box">
+              <span class="search-ico">⌕</span>
+              <input id="marketSearch" type="search" placeholder="搜索插件名称、描述或 ID…" autocomplete="off" />
+            </div>
+            <div class="filter-row" id="categoryChips"></div>
+          </div>
+          <div class="result-meta" id="marketMeta"></div>
+          <div class="plugin-grid" id="marketGrid"></div>
+          <div class="empty" id="marketEmpty" hidden>
+            <div class="empty-ico">✦</div>
+            <div class="empty-title">没有找到匹配的插件</div>
+            <div class="empty-desc">换个关键词或分类试试</div>
+          </div>
+        </section>
+
+        <!-- 组件中心 -->
+        <section class="view" data-view="components" hidden>
+          <div class="component-banner">
+            <div>
+              <div class="component-banner-title">运行组件已下载到本地，安装后插件即可直接调用</div>
+              <div class="component-banner-desc">FFmpeg、yt-dlp、QuickJS 等组件随星匣工具箱一起打包，无需联网下载。点击「安装到本地」后会安装到插件通用组件目录，音视频处理、解析下载等插件将自动识别。</div>
+            </div>
+            <button class="btn ghost" id="openComponentsDirBtn">打开组件目录</button>
+          </div>
+          <div class="stat-grid component-stats" id="componentStats"></div>
+          <div class="result-meta" id="componentMeta"></div>
+          <div class="component-list" id="componentList"></div>
+          <div class="empty" id="componentEmpty" hidden>
+            <div class="empty-ico">⧉</div>
+            <div class="empty-title">暂无组件</div>
+            <div class="empty-desc">请先在项目根目录运行 node scripts/fetch-components.mjs 下载组件到本地</div>
+          </div>
+        </section>
+
+        <!-- 已安装 -->
+        <section class="view" data-view="installed" hidden>
+          <div class="list" id="installedList"></div>
+          <div class="empty" id="installedEmpty" hidden>
+            <div class="empty-ico">▣</div>
+            <div class="empty-title">还没有安装任何插件</div>
+            <div class="empty-desc">去插件中心挑一个，或者点击右上角「从文件安装」导入本地 zpk 插件包</div>
+            <button class="btn primary" data-goto="market">去插件中心</button>
+          </div>
+        </section>
+
+        <!-- 本地工具 -->
+        <section class="view" data-view="tools" hidden>
+          <div class="tool-tabs" id="toolTabs"></div>
+          <div class="tool-panels" id="toolPanels"></div>
+        </section>
+
+        <!-- 下载任务 -->
+        <section class="view" data-view="downloads" hidden>
+          <div class="download-head">
+            <div class="result-meta" id="downloadMeta"></div>
+            <div class="download-actions">
+              <button class="btn ghost sm" id="openDownloadDirBtn">打开下载目录</button>
+              <button class="btn ghost sm" id="clearDownloadsBtn">清除已完成</button>
+            </div>
+          </div>
+          <div class="list" id="downloadList"></div>
+          <div class="empty" id="downloadEmpty" hidden>
+            <div class="empty-ico">↓</div>
+            <div class="empty-title">暂无下载任务</div>
+            <div class="empty-desc">插件发起的下载会统一出现在这里，可查看进度、取消或打开文件</div>
+          </div>
+        </section>
+
+        <!-- 设置 -->
+        <section class="view" data-view="settings" hidden>
+          <div class="settings-grid">
+            <div class="panel">
+              <h3>下载与存储</h3>
+              <label class="field-label">默认下载目录</label>
+              <div class="field-row">
+                <input id="downloadDirInput" type="text" placeholder="留空则使用系统下载目录/星匣工具箱" />
+                <button class="btn ghost" id="pickDirBtn">选择</button>
+              </div>
+              <div class="field-hint" id="effectiveDirHint"></div>
+              <div class="panel-actions">
+                <button class="btn primary" id="saveSettingsBtn">保存设置</button>
+                <button class="btn ghost" id="openDownloadDirBtn2">打开目录</button>
+              </div>
+            </div>
+
+            <div class="panel">
+              <h3>插件与数据</h3>
+              <div class="kv" id="configInfo"></div>
+              <div class="panel-actions">
+                <button class="btn ghost" id="openConfigDirBtn">打开配置目录</button>
+                <button class="btn ghost" id="installFileBtn2">从文件安装插件</button>
+              </div>
+            </div>
+
+            <div class="panel wide">
+              <h3>关于星匣工具箱</h3>
+              <p class="about-text">星匣工具箱（StarBox）是一套三端统一的桌面工具平台：电脑端基于 Electron，网页端为可安装的 PWA，安卓端基于 Flutter。电脑端内置插件运行时，兼容去品牌后的 zpk 插件契约（manifest.json + main.js + kit 底座），支持安装、打开、关闭与卸载插件。</p>
+              <ul class="about-list">
+                <li>插件由本地加载运行，请只安装来源可信的插件包。</li>
+                <li>依赖在线会员、云端反馈或旧市场接口的插件功能在离线环境下不可用。</li>
+                <li>下载任务统一由电脑端下载中心管理，默认保存到「下载目录/星匣工具箱」。</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- 插件详情弹窗 -->
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true">
+      <button class="modal-close" id="modalClose">✕</button>
+      <div class="modal-head">
+        <div class="plugin-icon lg" id="modalIcon"></div>
+        <div class="modal-title-wrap">
+          <div class="modal-title" id="modalName"></div>
+          <div class="modal-sub" id="modalSub"></div>
+          <div class="badge-row" id="modalBadges"></div>
+        </div>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc" id="modalDesc"></p>
+        <div class="kv" id="modalInfo"></div>
+        <pre class="modal-logs" id="modalLogs" hidden></pre>
+      </div>
+      <div class="modal-foot" id="modalFoot"></div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts"></div>
+  <script src="app.js"></script>
+</body>
+</html>

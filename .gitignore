@@ -1,0 +1,19 @@
+# 依赖与缓存
+node_modules/
+__pycache__/
+*.log
+.DS_Store
+Thumbs.db
+
+# 电脑端打包产物（可由 scripts/pack-desktop.mjs 重新生成）
+dist/
+
+# Flutter / Android 构建产物
+apps/android/.dart_tool/
+apps/android/.flutter-plugins
+apps/android/.flutter-plugins-dependencies
+apps/android/build/
+apps/android/android/.gradle/
+apps/android/android/local.properties
+apps/android/android/app/build/
+apps/android/android/.idea/

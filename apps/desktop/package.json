@@ -1,0 +1,60 @@
+{
+  "name": "starbox-desktop",
+  "productName": "星匣工具箱",
+  "version": "1.0.0",
+  "description": "星匣工具箱（StarBox）电脑端：兼容 zpk 插件契约的本地工具平台",
+  "main": "src/main.js",
+  "author": "星匣工作室",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "pack": "node ../../scripts/pack-desktop.mjs"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.starbox.desktop",
+    "productName": "星匣工具箱",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "renderer/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../../plugins",
+        "to": "plugins"
+      }
+    ],
+    "win": {
+      "target": [
+        "portable",
+        "nsis"
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "星匣工具箱"
+    },
+    "mac": {
+      "category": "public.app-category.utilities",
+      "icon": "assets/icon.png"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "icon": "assets/icon.png",
+      "category": "Utility"
+    }
+  }
+}
