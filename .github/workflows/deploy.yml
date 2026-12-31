@@ -1,0 +1,337 @@
+name: Build and Deploy (Web, Desktop & Android APK)
+
+on:
+  push:
+    branches: [ main, master ]
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: starbox-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare-version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.calc.outputs.version }}
+      version_number: ${{ steps.calc.outputs.version_number }}
+      build_number: ${{ steps.calc.outputs.build_number }}
+      prev_tag: ${{ steps.calc.outputs.prev_tag }}
+    steps:
+      - name: Checkout repository with tags
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Calculate auto-increment version
+        id: calc
+        run: |
+          git fetch --tags --force || true
+          BASE_VER=$(node -p "require('./apps/desktop/package.json').version")
+          MAJOR_MINOR=$(echo "$BASE_VER" | awk -F. '{print $1"."$2}')
+          ALL_TAGS=$(git tag -l "v*" --sort=-v:refname | head -n 5 || true)
+
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            NEXT_TAG="${{ github.ref_name }}"
+            NEXT_NUM="${NEXT_TAG#v}"
+            PREV_TAG=$(git tag -l "v*" --sort=-v:refname | grep -vxF "$NEXT_TAG" | head -n 1 || true)
+          else
+            NEXT_TAG=$(echo "$ALL_TAGS" | head -n 1 || true)
+            if [[ -z "$NEXT_TAG" ]]; then
+              NEXT_NUM="$BASE_VER"
+              PREV_TAG=""
+            else
+              PREV_TAG="$NEXT_TAG"
+              LATEST_PATCH_TAG=$(git tag -l "v${MAJOR_MINOR}.*" --sort=-v:refname | head -n 1 || true)
+              if [[ -n "$LATEST_PATCH_TAG" ]]; then
+                LAST_PATCH=$(echo "$LATEST_PATCH_TAG" | awk -F. '{print $NF}' | tr -dc '0-9')
+                NEXT_PATCH=$(( ${LAST_PATCH:-0} + 1 ))
+              else
+                NEXT_PATCH=1
+              fi
+              NEXT_NUM="${MAJOR_MINOR}.${NEXT_PATCH}"
+            fi
+            NEXT_TAG="v${NEXT_NUM}"
+          fi
+
+          echo "version=${NEXT_TAG}" >> "$GITHUB_OUTPUT"
+          echo "version_number=${NEXT_NUM}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "prev_tag=${PREV_TAG}" >> "$GITHUB_OUTPUT"
+          echo "Auto Version: ${NEXT_TAG} (prev: ${PREV_TAG:-none}, build: ${{ github.run_number }})"
+
+  build-web-and-gh-pages:
+    runs-on: ubuntu-latest
+    needs: prepare-version
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Assemble static web site (PWA + market + components)
+        run: |
+          rm -rf web_dist
+          mkdir -p web_dist/market web_dist/components
+          cp -r apps/web/. web_dist/
+          rm -f web_dist/server.mjs
+          cp -r plugins/catalog.json plugins/icons plugins/zpk web_dist/market/
+          cp -r components/catalog.json components/packages web_dist/components/
+          echo "${{ needs.prepare-version.outputs.version }}" > web_dist/version.txt
+          touch web_dist/.nojekyll
+          du -sh web_dist
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web_dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  build-desktop-releases:
+    runs-on: windows-latest
+    needs: [prepare-version]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Install Electron runtime and rcedit
+        shell: pwsh
+        run: |
+          $tools = Join-Path $env:RUNNER_TEMP 'starbox-build-tools'
+          New-Item -ItemType Directory -Force -Path $tools | Out-Null
+          Push-Location $tools
+          npm init -y | Out-Null
+          npm install electron@33.4.11 rcedit@5.0.2 --no-audit --no-fund --loglevel=error
+          Pop-Location
+          $dist = Join-Path $tools 'node_modules\electron\dist'
+          $rcedit = Join-Path $tools 'node_modules\rcedit\bin\rcedit-x64.exe'
+          if (-not (Test-Path (Join-Path $dist 'resources'))) { throw "Electron runtime missing: $dist" }
+          if (-not (Test-Path $rcedit)) { throw "rcedit missing: $rcedit" }
+          "STARBOX_ELECTRON_DIR=$dist" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "STARBOX_RCEDIT=$rcedit" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Electron runtime: $dist"
+
+      - name: Package Windows Portable Zip (with Icon & Version Info)
+        shell: pwsh
+        run: |
+          node scripts/pack-desktop.mjs --electron "$env:STARBOX_ELECTRON_DIR" --rcedit "$env:STARBOX_RCEDIT" --version "${{ needs.prepare-version.outputs.version_number }}"
+          $ver = "${{ needs.prepare-version.outputs.version }}"
+          $src = "dist\星匣工具箱-win32-x64"
+          New-Item -ItemType Directory -Force -Path release_builds | Out-Null
+          $zip = "release_builds\starbox-$ver-windows-x64-portable.zip"
+          if (Test-Path $zip) { Remove-Item $zip -Force }
+          Compress-Archive -Path "$src\*" -DestinationPath $zip -CompressionLevel Optimal -Force
+          Get-ChildItem release_builds
+
+      - name: Upload Desktop Artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: desktop-builds
+          path: release_builds/*.zip
+          if-no-files-found: error
+
+  build-android-apk:
+    runs-on: ubuntu-latest
+    needs: [prepare-version]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Set up Java JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: 'stable'
+          cache: true
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Sync shared core & Android assets
+        run: |
+          node scripts/sync-shared.mjs
+          node scripts/sync-android-assets.mjs
+
+      - name: Install Android SDK packages & accept licenses
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" >/dev/null 2>&1 || true
+          yes | flutter doctor --android-licenses || true
+
+      - name: Inject version & install dependencies
+        working-directory: apps/android
+        run: |
+          sed -i "s/^version: .*/version: ${{ needs.prepare-version.outputs.version_number }}+${{ needs.prepare-version.outputs.build_number }}/" pubspec.yaml
+          grep -n '^version:' pubspec.yaml
+          flutter pub get
+
+      - name: Configure Android signing (optional secrets)
+        working-directory: apps/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_KEYSTORE_PASSWORD" && -n "$ANDROID_KEY_ALIAS" && -n "$ANDROID_KEY_PASSWORD" ]]; then
+            echo "Detected persistent Android signing secrets. Building signed Release APK..."
+            echo "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > android/app/release.jks
+            node -e '
+              const fs = require("fs");
+              const p = "android/app/build.gradle";
+              let gradle = fs.readFileSync(p, "utf8");
+              const signingBlock = [
+                "    signingConfigs {",
+                "        release {",
+                "            storeFile file(\"release.jks\")",
+                "            storePassword System.getenv(\"ANDROID_KEYSTORE_PASSWORD\")",
+                "            keyAlias System.getenv(\"ANDROID_KEY_ALIAS\")",
+                "            keyPassword System.getenv(\"ANDROID_KEY_PASSWORD\")",
+                "            v1SigningEnabled true",
+                "            v2SigningEnabled true",
+                "        }",
+                "    }",
+                ""
+              ].join("\n");
+              if (!gradle.includes("signingConfigs {")) {
+                gradle = gradle.replace(/    buildTypes\s*\{/, signingBlock + "    buildTypes {");
+              }
+              gradle = gradle.replace(/signingConfig\s*=\s*signingConfigs\.debug/, "signingConfig = signingConfigs.release");
+              fs.writeFileSync(p, gradle);
+            '
+            echo "signed_release=true" >> "$GITHUB_ENV"
+          else
+            echo "::warning::未检测到固定签名 Secrets（ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD）。将使用项目内 debug 签名构建 Release APK，正式发布建议配置固定签名。"
+            echo "signed_release=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Android Release APK
+        working-directory: apps/android
+        run: |
+          chmod +x android/gradlew
+          flutter build apk --release
+
+      - name: Collect APK
+        run: |
+          mkdir -p release_android
+          cp apps/android/build/app/outputs/flutter-apk/app-release.apk "release_android/starbox-${{ needs.prepare-version.outputs.version }}-android.apk"
+          ls -lh release_android
+
+      - name: Cleanup Temporary Keystore
+        if: always()
+        run: rm -f apps/android/android/app/release.jks
+
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-apk
+          path: release_android/*.apk
+          if-no-files-found: error
+
+  github-release:
+    runs-on: ubuntu-latest
+    needs: [prepare-version, build-desktop-releases, build-android-apk]
+    if: always() && needs.prepare-version.result == 'success' && needs.build-desktop-releases.result == 'success' && needs.build-android-apk.result == 'success'
+    steps:
+      - name: Checkout repository with history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Download Desktop Portable Artifacts
+        uses: actions/download-artifact@v6
+        with:
+          name: desktop-builds
+          path: release_desktop
+
+      - name: Download Android APK Artifact
+        uses: actions/download-artifact@v6
+        with:
+          name: android-apk
+          path: release_android
+
+      - name: Generate Release & Upgrade Notes
+        run: |
+          git fetch --tags --force || true
+          VERSION="${{ needs.prepare-version.outputs.version }}"
+          PREV_TAG="${{ needs.prepare-version.outputs.prev_tag }}"
+          BUILD_TIME=$(TZ='Asia/Shanghai' date '+%Y-%m-%d %H:%M:%S (UTC+8)')
+
+          if [[ -n "$PREV_TAG" ]] && git rev-parse "$PREV_TAG" >/dev/null 2>&1; then
+            COMMIT_LOG=$(git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:"- %s (\`%h\`)" | head -n 20)
+          else
+            COMMIT_LOG=$(git log -n 10 --no-merges --pretty=format:"- %s (\`%h\`)" )
+          fi
+
+          if [[ -z "$COMMIT_LOG" ]]; then
+            COMMIT_LOG="- 常规版本构建与三端功能同步更新"
+          fi
+
+          cat <<EOF > release_notes.md
+          ## 📦 星匣工具箱 ${VERSION} 自动构建发布
+
+          - **版本号**：\`${VERSION}\`（上个版本：\`${PREV_TAG:-首次发布}\`）
+          - **构建时间**：${BUILD_TIME}
+          - **网页端（GitHub Pages）**：\`https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/\`
+
+          ### ✨ 本次升级更新内容
+          ${COMMIT_LOG}
+
+          ### 📦 全平台安装包说明
+          1. **Windows 64位便携免安装版**：下载 \`starbox-${VERSION}-windows-x64-portable.zip\`，解压后运行 \`星匣工具箱.exe\`。已内置 282 个插件与 5 个本地运行组件（FFmpeg / yt-dlp / QuickJS / 红果解码器 / Sandboxie-Plus），离线可用。
+          2. **Android 安卓手机/平板**：下载 \`starbox-${VERSION}-android.apk\` 安装即可。包含首页、账号工作台、插件中心、组件中心、下载中心、应用中心、10 个本地工具、个人中心、社区聊天室、公告与反馈、设置与诊断。
+          3. **网页端 PWA**：访问上方 GitHub Pages 地址，支持安装到桌面/主屏幕与离线缓存；也可在本地执行 \`node apps/web/server.mjs\` 使用完整本地服务器。
+
+          > 💡 提示：三端均为本地优先架构，账号 Cookie、本地账户与备份只保存在本机。更换设备前请在「账号工作台 → 备份」导出 JSON 备份。
+          EOF
+
+      - name: Create GitHub Release and Upload All Artifacts
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ needs.prepare-version.outputs.version }}
+          name: 星匣工具箱 ${{ needs.prepare-version.outputs.version }}
+          body_path: release_notes.md
+          generate_release_notes: true
+          make_latest: true
+          files: |
+            release_desktop/*.zip
+            release_android/*.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

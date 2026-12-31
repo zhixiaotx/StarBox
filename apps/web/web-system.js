@@ -139,7 +139,7 @@
           const pl = state().plugins.find((x) => x.id === id);
           if (!pl) return;
           SB.downloads.start({
-            url: `/market/${pl.package}`, filename: `${pl.id}-${pl.version}.zpk`, size: pl.size, sourceLabel: `插件：${pl.name}`,
+            url: `market/${pl.package}`, filename: `${pl.id}-${pl.version}.zpk`, size: pl.size, sourceLabel: `插件：${pl.name}`,
             onComplete() {
               store.markPluginInstalled(pl.id, { name: pl.name, version: pl.version, author: pl.author, categoryName: pl.categoryName, icon: pl.icon || '', size: pl.size || 0 });
               SB.refreshPlugins();

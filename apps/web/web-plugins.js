@@ -117,7 +117,7 @@
   function downloadPlugin(id) {
     const p = catalogPlugin(id);
     if (!p) { SB.toast('未找到该插件信息', 'error'); return; }
-    const url = `/market/${p.package}`;
+    const url = `market/${p.package}`;
     SB.downloads.start({
       url, filename: `${p.id}-${p.version}.zpk`, size: p.size, sourceLabel: `插件：${p.name}`,
       onComplete() {
@@ -138,7 +138,7 @@
     const rec = installedRecord(id);
     const info = rec || {};
     const target = p || { id, name: info.name || id, version: info.version || '', description: '', author: '', categoryName: info.categoryName || '', size: info.size || 0 };
-    const iconUrl = p && p.icon ? `/market/${p.icon}` : '';
+    const iconUrl = p && p.icon ? `market/${p.icon}` : '';
     const html = `
       <div class="detail-head">
         ${SB.pluginIconHtml({ ...target, iconUrl }, 'lg')}
@@ -231,7 +231,7 @@
     SB.state.busyComponents.add(id);
     renderComponents();
     SB.downloads.start({
-      url: `/components/${ver.package}`, filename: ver.executable || `${id}-${ver.version}.bin`, size: ver.size || 0,
+      url: `components/${ver.package}`, filename: ver.executable || `${id}-${ver.version}.bin`, size: ver.size || 0,
       sourceLabel: `组件：${c.name}`,
       onComplete() {
         SB.state.busyComponents.delete(id);
@@ -364,7 +364,7 @@
     if (act === 'copy-url') {
       const latest = c && (c.latest || ((c.versions || [])[(c.versions || []).length - 1] || {}));
       const ver = c && ((c.versions || []).find((v) => v.version === latest) || (c.versions || [])[(c.versions || []).length - 1] || {});
-      if (ver && ver.package) SB.copyText(`${location.origin}/components/${ver.package}`, '已复制组件下载地址');
+      if (ver && ver.package) SB.copyText(new URL(`components/${ver.package}`, location.href).href, '已复制组件下载地址');
       return;
     }
     if (act === 'remove') {

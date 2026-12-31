@@ -58,7 +58,15 @@ function copyDir(from, to, filter) {
   walk(from, to);
 }
 
+function normalizeVersion4(raw) {
+  const parts = String(raw || '').replace(/^v/i, '').split(/[.+-]/).filter(Boolean);
+  while (parts.length < 4) parts.push('0');
+  return parts.slice(0, 4).join('.');
+}
+
 function main() {
+  const version = argValue('--version') || process.env.STARBOX_VERSION || '';
+  const versionNumber = version.replace(/^v/i, '');
   const runtime = findRuntime();
   console.log(`Electron 运行时：${runtime}`);
   console.log(`输出目录：${OUT}`);
@@ -82,6 +90,14 @@ function main() {
   fs.mkdirSync(appDir, { recursive: true });
   for (const item of ['package.json', 'src', 'renderer', 'assets']) {
     copyDir(path.join(DESKTOP, item), path.join(appDir, item));
+  }
+  if (versionNumber) {
+    // 将构建版本号写入产物内的 package.json（app.getVersion() 与界面「关于」同步显示）
+    const pkgPath = path.join(appDir, 'package.json');
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+    pkg.version = versionNumber;
+    fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, 'utf8');
+    console.log(`已写入应用版本：${versionNumber}`);
   }
   copyDir(PLUGINS, path.join(resDir, 'plugins'));
 
@@ -107,6 +123,7 @@ function main() {
     // 可选：用 rcedit 写入品牌图标与版本信息（npm i rcedit 后指定 --rcedit 或环境变量 STARBOX_RCEDIT）
     const rcedit = argValue('--rcedit') || process.env.STARBOX_RCEDIT || '';
     const icon = path.join(DESKTOP, 'assets', 'icon.ico');
+    const fileVersion = normalizeVersion4(versionNumber);
     if (rcedit && fs.existsSync(rcedit) && fs.existsSync(icon)) {
       const args = [
         target,
@@ -117,8 +134,8 @@ function main() {
         '--set-version-string', 'LegalCopyright', '星匣工作室',
         '--set-version-string', 'OriginalFilename', '星匣工具箱.exe',
         '--set-version-string', 'InternalName', 'starbox-desktop',
-        '--set-file-version', '1.0.0.0',
-        '--set-product-version', '1.0.0.0'
+        '--set-file-version', fileVersion,
+        '--set-product-version', fileVersion
       ];
       const ret = spawnSync(rcedit, args, { stdio: 'inherit' });
       if (ret.status === 0) console.log('已写入品牌图标与版本信息。');

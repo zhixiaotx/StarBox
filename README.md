@@ -50,16 +50,38 @@
 ├─ components/                本地组件库（组件中心使用）
 │  ├─ catalog.json            5 个运行时组件目录（FFmpeg / yt-dlp / QuickJS / 红果解码器 / Sandboxie-Plus）
 │  └─ packages/<id>/<version>/<可执行文件>
+├─ .github/
+│  └─ workflows/deploy.yml    GitHub Actions：自动版本号 + 网页端 Pages 部署 + 桌面便携包 + 安卓 APK + Release
 ├─ scripts/
 │  ├─ fetch-components.mjs    从组件源站下载组件包到本地并生成 components/catalog.json
 │  ├─ debrand-plugins.mjs     去品牌 + 重新打包 + 生成 catalog.json + 校验
 │  ├─ gen-icons.mjs           生成三端品牌图标（零依赖 PNG 编码）
+│  ├─ sync-shared.mjs         同步共享核心库到电脑端 / 网页端 / 安卓端
 │  ├─ sync-android-assets.mjs 同步目录与图标到安卓端 assets
-│  └─ pack-desktop.mjs        用本地 Electron 运行时生成 Windows 便携版
+│  └─ pack-desktop.mjs        用本地 Electron 运行时生成 Windows 便携版（支持 --version）
 ├─ dist/
 │  └─ 星匣工具箱-win32-x64/    已打包好的电脑端便携版，运行 星匣工具箱.exe 即可
 └─ README.md
 ```
+
+---
+
+## GitHub 工作流（自动构建与发布）
+
+`.github/workflows/deploy.yml` 参考 `zhixiaotx/muyuanyihua` 项目的发布流水线，按本项目三端架构适配：
+
+- **触发方式**：推送到 `main` / `master`、推送 `v*` 标签、或在 Actions 页面手动 `workflow_dispatch`。
+- **prepare-version**：读取 `apps/desktop/package.json` 作为基础版本；推送 `v*` 标签时直接使用该标签；普通推送自动递增补丁版本（首次为 `v1.0.0`，之后 `v1.0.1`…），同时输出 `version_number` 与 `build_number`（run number）。标签与 Release 由流水线自动创建。
+- **build-web-and-gh-pages**：把 `apps/web/` 应用外壳、`plugins/`（`catalog.json` / `icons` / `zpk`）与 `components/`（`catalog.json` / `packages`）组装成完整静态站点 `web_dist/`，通过官方 Pages 动作部署到 GitHub Pages（含 `.nojekyll`、`version.txt`）。网页端所有目录、图标、插件包、组件包与 Service Worker 均已改为相对路径，兼容项目页子路径部署。
+- **build-desktop-releases**（windows-latest）：在 CI 安装 Electron 33.4.11 运行时与 `rcedit`，执行 `node scripts/pack-desktop.mjs --version <版本号>` 生成 Windows 便携版（写入图标、产品名与版本信息资源），并压缩为 `starbox-<版本>-windows-x64-portable.zip` 上传产物。
+- **build-android-apk**（ubuntu-latest）：安装 JDK 17、Flutter 3.24.5 与 Android SDK（platform 34 / build-tools 34.0.0），运行 `sync-shared` 与 `sync-android-assets` 后同步版本到 `pubspec.yaml`，执行 `flutter build apk --release`，产出 `starbox-<版本>-android.apk`。支持可选的固定签名 Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`（未配置时使用工程内 debug 签名构建 Release 包）。
+- **github-release**：下载桌面便携包与安卓 APK，生成含版本号、构建时间、更新提交记录与三端安装说明的 Release Notes，通过 `softprops/action-gh-release` 创建/更新对应版本的 GitHub Release 并上传全部产物。
+
+使用前准备：
+
+1. 仓库 **Settings → Pages → Build and deployment** 建议设为 **GitHub Actions**（工作流中的 `configure-pages` 也会尝试自动启用）。
+2. 工作流默认权限为 `contents: write`、`pages: write`、`id-token: write`，无需额外配置即可推送 Release；若组织策略限制，请在仓库 Actions 权限中放行。
+3. 安卓正式签名可在 **Settings → Secrets and variables → Actions** 配置上述 4 个签名 Secrets。
 
 ---
 
@@ -112,7 +134,7 @@ npm start          # 启动电脑端
 # 2) 打包
 node scripts/pack-desktop.mjs --electron "D:/path/to/electron-runtime"
 # 可选：用 rcedit 写入 exe 图标与版本信息（npm i rcedit 后可指定 rcedit-x64.exe）
-node scripts/pack-desktop.mjs --electron "D:/path/to/electron-runtime" --rcedit "D:/path/to/rcedit-x64.exe"
+node scripts/pack-desktop.mjs --electron "D:/path/to/electron-runtime" --rcedit "D:/path/to/rcedit-x64.exe" --version 1.0.0
 ```
 
 也可以用 `apps/desktop/package.json` 里的 electron-builder 配置打安装包（`npm run pack`，即 `electron-builder`）。
@@ -173,14 +195,15 @@ PORT=9000 HOST=0.0.0.0 node apps/web/server.mjs
 cd apps/android
 flutter pub get
 
-# 若缺少 gradle wrapper（gradlew / gradle-wrapper.jar），执行一次以下命令补齐平台脚手架：
+# 工程已内置 Gradle 8.6 Wrapper（gradlew / gradlew.bat / gradle-wrapper.jar）与各密度启动图标；
+# 如后续升级 Flutter / AGP 需要重建平台脚手架，可执行：
 flutter create --platforms=android --org com.starbox --project-name starbox_toolbox .
 
 flutter build apk --release
 # 产物：build/app/outputs/flutter-apk/app-release.apk
 ```
 
-> 说明：交付环境没有 Flutter / Android SDK，因此没有在此处直接编译出 APK；源码、Gradle 配置、图标、离线工具页与依赖清单均已准备齐全。`android/app/build.gradle` 默认沿用模板的 debug 签名，正式发布请替换为自己的签名。
+> 说明：本地交付环境没有 Flutter / Android SDK，因此没有在本地直接编译出 APK；源码、Gradle 配置与 Gradle Wrapper、各密度启动图标、离线工具页与依赖清单均已准备齐全，推送后可由 GitHub Actions 自动构建 APK。`android/app/build.gradle` 默认沿用模板的 debug 签名，正式发布建议在 Actions Secrets 配置固定签名（参见「GitHub 工作流」章节）。
 
 ---
 
