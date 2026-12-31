@@ -31,10 +31,12 @@ class StoreService extends ChangeNotifier {
     {'id': 'taobao_seller', 'name': '淘宝千牛/商家后台', 'tag': '千牛淘宝', 'url': 'https://myseller.taobao.com/', 'loginUrl': 'https://login.taobao.com/', 'domainKey': 'taobao.com', 'iconColor': '#ff5000', 'iconEmoji': '🛍️'}
   ];
 
-  static const List<String> suggestedFields = [
+  static const List<String> suggestedFieldsPreset = [
     '负责人', '账号密码', '粉丝数量', '账号等级', '提现支付宝', '收益状态',
     '备用邮箱', '实名信息', '代理IP/节点', '二次验证码(2FA)', '签约主体'
   ];
+
+  List<String> get suggestedFields => suggestedFieldsPreset;
 
   static const List<Map<String, dynamic>> plans = [
     {'id': 'month', 'name': '月度会员', 'days': 30, 'price': 0, 'desc': '本地离线版全部功能，有效期 30 天'},
@@ -49,7 +51,7 @@ class StoreService extends ChangeNotifier {
     {'id': 'ann-003', 'tag': '组件', 'date': '2026-12-31', 'title': '运行组件已提前下载到本地', 'body': 'FFmpeg、yt-dlp、QuickJS 等组件已随软件预先准备，在组件中心一键下载对应文件后，电脑端插件即可直接调用。'}
   ];
 
-  static const List<String> _cardAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  static const String _cardAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   static const String _cardSalt = 'starbox-local-card-v1';
   static const Map<String, String> _cardPlanCodes = {'month': 'M', 'quarter': 'Q', 'year': 'Y', 'lifetime': 'L'};
   static const Map<String, String> _cardCodePlans = {'M': 'month', 'Q': 'quarter', 'Y': 'year', 'L': 'lifetime'};

@@ -4,6 +4,7 @@ import '../services/catalog_service.dart';
 import '../services/download_service.dart';
 import '../services/store_service.dart';
 import '../theme.dart';
+import '../widgets/ui_kit.dart';
 import 'accounts_page.dart';
 import 'extra_pages.dart';
 import 'home_page.dart';

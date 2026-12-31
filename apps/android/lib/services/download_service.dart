@@ -214,7 +214,8 @@ class DownloadService extends ChangeNotifier {
       final req = http.Request('GET', Uri.parse(task.url));
       final res = await client.send(req).timeout(const Duration(seconds: 25));
       if (res.statusCode != 200) throw HttpException('服务器返回 HTTP ${res.statusCode}');
-      if (res.contentLength > 0) task.total = res.contentLength.toDouble();
+      final contentLength = res.contentLength;
+      if (contentLength != null && contentLength > 0) task.total = contentLength.toDouble();
       final dir = task.kind == 'component' ? await componentDir() : await pluginDir();
       final file = File('${dir.path}${Platform.pathSeparator}${task.filename}');
       partFile = File('${file.path}.part');
@@ -223,12 +224,12 @@ class DownloadService extends ChangeNotifier {
       await for (final chunk in res.stream) {
         if (task.paused || task.cancelled) {
           try {
-            await sink.flush();
+            await sink!.flush();
           } catch (_) {}
-          await sink.close();
+          await sink!.close();
           sink = null;
           try {
-            if (await partFile.exists()) await partFile.delete();
+            if (await partFile!.exists()) await partFile!.delete();
           } catch (_) {}
           partFile = null;
           task.status = task.paused ? 'paused' : 'cancelled';
@@ -236,7 +237,7 @@ class DownloadService extends ChangeNotifier {
           notifyListeners();
           return;
         }
-        sink.add(chunk);
+        sink!.add(chunk);
         task.received += chunk.length;
         final nowMs = DateTime.now().millisecondsSinceEpoch;
         if (nowMs - lastNotify > 150) {
@@ -245,12 +246,12 @@ class DownloadService extends ChangeNotifier {
           notifyListeners();
         }
       }
-      await sink.flush();
-      await sink.close();
+      await sink!.flush();
+      await sink!.close();
       sink = null;
       if (task.paused || task.cancelled) {
         try {
-          if (await partFile.exists()) await partFile.delete();
+          if (await partFile!.exists()) await partFile!.delete();
         } catch (_) {}
         partFile = null;
         task.status = task.paused ? 'paused' : 'cancelled';
@@ -259,7 +260,7 @@ class DownloadService extends ChangeNotifier {
         return;
       }
       if (await file.exists()) await file.delete();
-      await partFile.rename(file.path);
+      await partFile!.rename(file.path);
       partFile = null;
       if (task.total <= 0) task.total = task.received;
       task.savePath = file.path;
