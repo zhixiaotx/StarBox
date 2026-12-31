@@ -210,9 +210,9 @@
     }).join('');
     section.innerHTML = `
       <div class="page-head">
-        <div><h2>⧉ 组件中心</h2><p class="muted">5 个本地组件已随星匣工具箱预先下载并提供本地组件市场服务；网页端可直接下载对应组件文件到本机</p></div>
+        <div><h2>⧉ 组件中心</h2><p class="muted">5 个运行组件按需从 GitHub Release（components-v1）资产下载并校验 sha256，不随网页端构建产物分发</p></div>
       </div>
-      <div class="hint-box" style="margin-bottom:16px">组件说明：FFmpeg、yt-dlp、QuickJS、Sandboxie-Plus、红果解码器为电脑端插件运行所需的本地依赖。网页端下载得到的是组件原始可执行文件/安装包，供电脑端使用；浏览器环境本身不会执行这些组件。</div>
+      <div class="hint-box" style="margin-bottom:16px">组件说明：FFmpeg、yt-dlp、QuickJS、Sandboxie-Plus、红果解码器为电脑端插件运行所需的本地依赖。网页端点击下载会从 Release 资产获取组件原始可执行文件/安装包并保存到浏览器下载目录，供电脑端使用；浏览器环境本身不会执行这些组件。</div>
       ${comps.length ? `<div class="component-grid">${items}</div>` : `<div class="panel"><p class="muted">正在加载组件目录…若长时间无响应，请确认通过 <code>node apps/web/server.mjs</code> 启动本地服务器访问。</p></div>`}`;
   }
 
@@ -230,8 +230,10 @@
     if (SB.state.busyComponents.has(id)) { SB.toast('该组件正在下载中，请到下载中心查看进度', 'info'); return; }
     SB.state.busyComponents.add(id);
     renderComponents();
+    const pkg = String(ver.package);
+    const downloadUrl = /^https?:\/\//i.test(pkg) ? pkg : `components/${pkg}`;
     SB.downloads.start({
-      url: `components/${ver.package}`, filename: ver.executable || `${id}-${ver.version}.bin`, size: ver.size || 0,
+      url: downloadUrl, filename: ver.executable || `${id}-${ver.version}.bin`, size: ver.size || 0,
       sourceLabel: `组件：${c.name}`,
       onComplete() {
         SB.state.busyComponents.delete(id);
@@ -364,7 +366,11 @@
     if (act === 'copy-url') {
       const latest = c && (c.latest || ((c.versions || [])[(c.versions || []).length - 1] || {}));
       const ver = c && ((c.versions || []).find((v) => v.version === latest) || (c.versions || [])[(c.versions || []).length - 1] || {});
-      if (ver && ver.package) SB.copyText(new URL(`components/${ver.package}`, location.href).href, '已复制组件下载地址');
+      if (ver && ver.package) {
+        const pkg = String(ver.package);
+        const href = /^https?:\/\//i.test(pkg) ? pkg : new URL(`components/${pkg}`, location.href).href;
+        SB.copyText(href, '已复制组件下载地址');
+      }
       return;
     }
     if (act === 'remove') {

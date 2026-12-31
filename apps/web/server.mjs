@@ -104,6 +104,23 @@ const server = http.createServer((req, res) => {
   if (url.pathname.startsWith('/components/packages/')) {
     const file = safeJoin(path.join(COMPONENTS_ROOT, 'packages'), url.pathname.slice('/components/packages'.length));
     if (!file) { res.writeHead(400); res.end('Bad Request'); return; }
+    if (!fs.existsSync(file)) {
+      // 本地未缓存组件包时，重定向到 components-v1 Release 资产
+      const parts = url.pathname.slice('/components/packages/'.length).split('/').map((s) => {
+        try { return decodeURIComponent(s); } catch (e) { return s; }
+      });
+      if (parts.length === 3 && parts.every(Boolean)) {
+        const repo = process.env.STARBOX_COMPONENTS_REPO || 'zhixiaotx/StarBox';
+        const tag = process.env.STARBOX_COMPONENTS_TAG || 'components-v1';
+        const asset = `${parts[0]}-${parts[1]}-${parts[2]}`;
+        res.writeHead(302, {
+          Location: `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(asset)}`,
+          'Cache-Control': 'no-store'
+        });
+        res.end();
+        return;
+      }
+    }
     sendFile(res, file, method);
     return;
   }

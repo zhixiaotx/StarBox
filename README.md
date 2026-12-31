@@ -74,8 +74,8 @@
 
 - **触发方式**：推送到 `main` / `master`、推送 `v*` 标签、或在 Actions 页面手动 `workflow_dispatch`。
 - **prepare-version**：读取 `apps/desktop/package.json` 作为基础版本；推送 `v*` 标签时直接使用该标签；普通推送自动递增补丁版本（首次为 `v1.0.0`，之后 `v1.0.1`…），同时输出 `version_number` 与 `build_number`（run number）。标签与 Release 由流水线自动创建。
-- **build-web-and-gh-pages**：先执行 `node scripts/fetch-components-from-release.mjs` 从 `components-v1` Release 资产下载并校验组件包（不走 Git LFS），再把 `apps/web/` 应用外壳、`plugins/`（`catalog.json` / `icons` / `zpk`）与 `components/`（`catalog.json` / `packages`）组装成完整静态站点 `web_dist/`，通过官方 Pages 动作部署到 GitHub Pages（含 `.nojekyll`、`version.txt`）。网页端所有目录、图标、插件包、组件包与 Service Worker 均已改为相对路径，兼容项目页子路径部署。
-- **build-desktop-releases**（windows-latest）：同样先从 `components-v1` Release 资产下载并校验组件包，再在 CI 安装 Electron 33.4.11 运行时与 `rcedit`，执行 `node scripts/pack-desktop.mjs --version <版本号>` 生成 Windows 便携版（写入图标、产品名与版本信息资源），并压缩为 `starbox-<版本>-windows-x64-portable.zip` 上传产物。
+- **build-web-and-gh-pages**：不打包组件包；把 `apps/web/` 应用外壳、`plugins/`（`catalog.json` / `icons` / `zpk`）与 `components/catalog.json` 组装成轻量静态站点 `web_dist/`，并在组装时把组件目录里的 `package` 字段改写为 `components-v1` Release 资产直链，再通过官方 Pages 动作部署到 GitHub Pages（含 `.nojekyll`、`version.txt`）。网页端所有目录、图标、插件包与 Service Worker 均已改为相对路径，兼容项目页子路径部署。
+- **build-desktop-releases**（windows-latest）：不下载也不打包组件包；在 CI 安装 Electron 33.4.11 运行时与 `rcedit`，执行 `node scripts/pack-desktop.mjs --version <版本号>` 生成 Windows 便携版（写入图标、产品名与版本信息资源，资源目录只包含 `components/catalog.json`），并压缩为 `starbox-<版本>-windows-x64-portable.zip` 上传产物。
 - **build-android-apk**（ubuntu-latest）：安装 JDK 17、Flutter 3.24.5 与 Android SDK（platform 34 / build-tools 34.0.0），运行 `sync-shared` 与 `sync-android-assets` 后同步版本到 `pubspec.yaml`，执行 `flutter build apk --release`，产出 `starbox-<版本>-android.apk`。支持可选的固定签名 Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`（未配置时使用工程内 debug 签名构建 Release 包）。
 - **github-release**：下载桌面便携包与安卓 APK，生成含版本号、构建时间、更新提交记录与三端安装说明的 Release Notes，通过 `softprops/action-gh-release` 创建/更新对应版本的 GitHub Release 并上传全部产物。
 
@@ -84,7 +84,7 @@
 1. 仓库 **Settings → Pages → Build and deployment** 建议设为 **GitHub Actions**（工作流中的 `configure-pages` 也会尝试自动启用）。
 2. 工作流默认权限为 `contents: write`、`pages: write`、`id-token: write`，无需额外配置即可推送 Release；若组织策略限制，请在仓库 Actions 权限中放行。
 3. 安卓正式签名可在 **Settings → Secrets and variables → Actions** 配置上述 4 个签名 Secrets。
-4. 组件包发布在独立 Release `components-v1` 中（资产命名：`<id>-<version>-<executable>`，例如 `ffmpeg-8.1.2-ffmpeg.exe`）。构建前请确认该 Release 及 5 个组件资产存在；组件版本更新时用 `gh release upload components-v1 <新文件> --clobber` 替换对应资产并同步 `components/catalog.json` 的版本/大小/sha256。本地开发执行 `node scripts/fetch-components-from-release.mjs` 即可自动下载校验。
+4. 组件包发布在独立 Release `components-v1` 中（资产命名：`<id>-<version>-<executable>`，例如 `ffmpeg-8.1.2-ffmpeg.exe`）。三端构建产物均不包含组件包，构建时无需下载；应用运行时由组件中心按需从该 Release 下载并校验 sha256。组件版本更新时用 `gh release upload components-v1 <新文件> --clobber` 替换对应资产并同步 `components/catalog.json` 的版本/大小/sha256。本地开发仍可执行 `node scripts/fetch-components-from-release.mjs` 预缓存组件包。
 
 ---
 
@@ -99,7 +99,7 @@
 - **首页概览**：品牌 Hero、公告横幅、统计卡片（账号/插件/组件/任务/快捷入口/未读公告）、11 个功能入口、精选插件、常用工具。
 - **账号工作台**：多平台账号管理（11 个平台预设 + 自定义平台）、分组、平台库、自定义字段模板、账号档案与动态字段、Cookie 捕获与编辑（内嵌隔离浏览器窗口，可读取/粘贴/解析/保存并注入）、Cookie 工具箱（解析/格式化/批量导出）、批量导入预览（TSV/CSV 自动识别表头与字段）、批量导出（CSV/JSON/Cookie JSON/Cookie 文本）、批量管理（换分组/导出/打开/绑定插件/清缓存/删除）、备份导出与导入恢复、账号详情绑定窗口插件。
 - **插件中心**：282 个插件，按名称/描述/ID 搜索，按分类筛选；点卡片看详情，支持一键「安装到本地」；右上角「从文件安装」可导入任意 `.zpk`；「已安装」标签支持打开 / 停止 / 查看详情与运行日志 / 打开插件目录 / 卸载。
-- **组件中心**：5 个运行组件（FFmpeg 8.1.2、yt-dlp 2026.12.12、QuickJS 0.18.0、红果解码器 librempeg 1.0.0、Sandboxie-Plus 1.19.2）已提前下载到本地并随电脑端打包，无需联网；点击「安装到本地」会校验 sha256 并安装到 `%APPDATA%/星匣工具箱/tools/<id>/<version>/win32-x64/<可执行文件>`，插件（音视频处理、解析下载、程序多开等）自动识别；支持更新、卸载、打开所在位置。组件中心同时启动一个只监听 `127.0.0.1` 的本地组件市场服务，兼容插件 kit 自带的 `tools.install()` / `tools.list()` / `tools.status()`，插件的「安装组件」入口在离线环境下也能走本地组件包完成安装。
+- **组件中心**：5 个运行组件（FFmpeg 8.1.2、yt-dlp 2026.12.12、QuickJS 0.18.0、红果解码器 librempeg 1.0.0、Sandboxie-Plus 1.19.2）**不随安装包分发**；点击「安装到本地」时优先使用本地缓存 `components/packages`，没有缓存则从 `components-v1` Release 资产按需下载并校验 sha256，再安装到 `%APPDATA%/星匣工具箱/tools/<id>/<version>/win32-x64/<可执行文件>`，插件（音视频处理、解析下载、程序多开等）自动识别；支持更新、卸载、打开所在位置。组件中心同时启动一个只监听 `127.0.0.1` 的本地组件市场服务，兼容插件 kit 自带的 `tools.install()` / `tools.list()` / `tools.status()`，本地无缓存时下载接口会 302 跳转到 Release 资产。
 - **下载中心**：插件通过 `ctx.download()` 与市场插件包下载统一进入下载任务列表，显示进度、速度，支持暂停/继续/取消/重试/移除/清空已结束。
 - **应用中心**：独立程序与快捷入口管理、平台导航。
 - **本地工具箱（10 个离线工具）**：JSON 格式化、Base64 编解码、URL 编解码、时间戳转换、哈希（SHA-256/SHA-1/SHA-512）、文本统计、正则测试、Cookie 解析、UUID / 随机密码、编码转换（UTF-8 / Base64 / URL / Unicode）。
@@ -114,16 +114,20 @@
 
 ### 组件中心与本地组件包
 
-- 组件目录：`components/catalog.json`（纳入 Git 仓库）
+- 组件目录：`components/catalog.json`（纳入 Git 仓库；桌面端打包到 `resources/components/catalog.json`，网页端部署到 `components/catalog.json`）
 - 组件包：不纳入 Git / LFS 仓库，作为独立 Release **`components-v1`** 的资产发布（`ffmpeg-8.1.2-ffmpeg.exe`、`yt-dlp-2026.12.12-yt-dlp.exe`、`quickjs-0.18.0-qjs.exe`、`librempeg-1.0.0-librempeg.exe`、`sandboxie-plus-1.19.2-Sandboxie-Plus-x64-v1.19.2.exe`）
-- 本地/CI 获取组件包：`node scripts/fetch-components-from-release.mjs`（按 `components/catalog.json` 下载到 `components/packages/<id>/<version>/<可执行文件>` 并校验大小与 sha256；本地已存在且校验通过则跳过）
+- **构建产物不打包组件包**：电脑端便携版 zip、网页端 Pages 站点、安卓 APK 均不包含组件包文件；电脑端仅在资源目录携带 `catalog.json`，网页端构建时把目录中的 `package` 改写为 Release 资产直链
+- 运行时按需下载：
+  - 电脑端组件中心：本地缓存 `components/packages` 优先；缺失时从 Release 资产流式下载到临时文件并校验 sha256 后安装，本地组件市场下载接口在无缓存时 302 跳转到 Release 资产；
+  - 网页端：目录中已是 Release 资产直链，由浏览器下载管理器直接下载并保存；本地开发服务器在本地缺少包时同样 302 跳转到 Release 资产；
+  - 安卓端：按配置的服务器获取组件目录与包（或由服务器/目录指向 Release 资产），不随 APK 打包
+- 本地预缓存（可选）：`node scripts/fetch-components-from-release.mjs`（按 `components/catalog.json` 下载到 `components/packages/<id>/<version>/<可执行文件>` 并校验大小与 sha256；本地已存在且校验通过则跳过）
 - 可选环境变量：`STARBOX_COMPONENTS_TAG`（默认 `components-v1`）、`STARBOX_COMPONENTS_REPO`（默认当前 `GITHUB_REPOSITORY` 或 `zhixiaotx/StarBox`）
-- 组件打包：桌面便携版会把下载好的 `components/` 一并打入 `dist/星匣工具箱-win32-x64/resources/components/`，离线组件中心功能保持完整
 - 从原组件源站重新生成目录/包仍可使用：`node scripts/fetch-components.mjs --source <组件源站地址>`（随后需将新组件作为资产上传到 `components-v1`）
 - 插件侧兼容：
   - 插件 kit 的 `tools.resolve(name)` / `tools.status(name)` / `tools.list()` 直接读取同一份 `%APPDATA%/星匣工具箱/tools/registry.json`，组件中心安装后立即生效；
-  - `ctx.host.tools` 提供 `list / status / resolve / path / install`，`install` 直接使用本地组件包并回传进度；
-  - `ctx.marketUrl` 指向电脑端内置的本地组件市场服务，插件自身的「组件市场」入口可离线安装本地组件。
+  - `ctx.host.tools` 提供 `list / status / resolve / path / install`，`install` 优先使用本地缓存，缺失时从 Release 资产下载并回传进度；
+  - `ctx.marketUrl` 指向电脑端内置的本地组件市场服务，有本地缓存时离线安装，无缓存时跳转 Release 资产下载。
 
 ### 开发运行
 
@@ -256,9 +260,9 @@ node scripts/sync-android-assets.mjs
 1. **运行方式**：为保持最大兼容性，插件在电脑端主进程内加载（不做子进程隔离）。插件崩溃可能影响宿主；请只安装可信来源的插件包。
 2. **在线服务**：旧品牌域名统一替换为保留示例域名 `starbox.example`。宿主自身的会员、反馈、公告、社区、应用中心等已全部改为本地离线等价实现（功能完整可用）；个别插件内部硬编码访问旧站 API 的联网子功能在离线时仍会提示失败，不依赖云端的核心功能可正常使用。
 3. **平台**：原插件绝大多数声明 `platforms: ["windows"]`，本交付的电脑端便携版为 Windows；macOS / Linux 可使用 `apps/desktop` 源码在对应平台自行构建。安卓端为 Flutter 源码（未编译），网页端为 PWA。
-4. **外部组件**：FFmpeg、yt-dlp、QuickJS、红果解码器、Sandboxie-Plus 5 个组件已预先下载到本地并随电脑端打包；在电脑端组件中心一键安装后，插件 kit 的 `tools.resolve/status/list` 可直接识别。安卓端/网页端的组件中心负责下载原始组件包，插件运行宿主仍为电脑端。
+4. **外部组件**：FFmpeg、yt-dlp、QuickJS、红果解码器、Sandboxie-Plus 5 个组件不随构建产物（web / Windows / 安卓）打包；电脑端组件中心优先使用本地缓存，缺失时从 `components-v1` Release 资产按需下载并校验 sha256，安装后插件 kit 的 `tools.resolve/status/list` 可直接识别。网页端/安卓端组件中心负责按需下载原始组件包，插件运行宿主仍为电脑端；首次安装需要可访问 GitHub Release 资产。
 5. **视频号下载**：自研 `com.mysph.sphdl` 1.1.0 的单条/批量解析下载已在先前实测通过；作者作品接口受视频号官方限制时，插件按设计给出替代方案（批量粘贴链接）。
-6. **组件中心**：组件包均为 Windows `win32-x64` 可执行文件（来自组件源站最新版本）；Sandboxie-Plus 为安装程序形态，需按插件引导完成或按其自身许可使用。组件中心使用本地组件包，不依赖外部网络；插件自身界面里的「组件市场」入口通过本地组件市场服务离线工作。
+6. **组件中心**：组件包均为 Windows `win32-x64` 可执行文件（来自组件源站最新版本）；Sandboxie-Plus 为安装程序形态，需按插件引导完成或按其自身许可使用。组件包不随构建产物分发，组件中心使用本地缓存或按需从 `components-v1` Release 资产下载；插件自身界面里的「组件市场」入口通过本地组件市场服务工作（无本地缓存时跳转 Release 资产）。
 7. **网页端 / 安卓端**：两端的浏览器/WebView 安全模型限制详见各自章节的「能力边界」，均为三端功能完整对齐下的本地等价实现。
 
 ---

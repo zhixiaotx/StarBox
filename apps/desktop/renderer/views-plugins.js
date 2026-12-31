@@ -272,8 +272,8 @@
     section.innerHTML = `
       <div class="component-banner">
         <div>
-          <div class="component-banner-title">组件中心 · 运行组件已提前下载到本地</div>
-          <div class="component-banner-desc">FFmpeg、yt-dlp、QuickJS 等组件随软件打包在本地组件库中，无需联网即可一键安装到组件目录，音视频下载、解析类插件会自动识别并调用。</div>
+          <div class="component-banner-title">组件中心 · 运行组件按需下载</div>
+          <div class="component-banner-desc">组件包不随安装包分发；点击「安装到本地」会从 GitHub Release（components-v1）下载并校验 sha256 后安装到组件目录（本地已有缓存时直接使用），音视频下载、解析类插件会自动识别并调用。</div>
         </div>
         <div class="comp-actions">
           <button class="btn ghost sm" data-comp-act="open-dir">📂 打开组件目录</button>
@@ -282,7 +282,7 @@
       <div class="stat-grid component-stats">
         <div class="stat-card"><div class="stat-label">组件总数</div><div class="stat-value">${comps.length}<small>个</small></div></div>
         <div class="stat-card"><div class="stat-label">已安装</div><div class="stat-value">${installed.length}<small>个</small></div></div>
-        <div class="stat-card"><div class="stat-label">本地组件包</div><div class="stat-value">${comps.filter((c) => c.localAvailable).length}<small>个</small></div></div>
+        <div class="stat-card"><div class="stat-label">可安装组件</div><div class="stat-value">${comps.filter((c) => c.downloadable || c.localAvailable).length}<small>个</small></div></div>
         <div class="stat-card"><div class="stat-label">组件体积</div><div class="stat-value">${esc(SB.fmtBytes(totalSize))}<small>已装 ${esc(SB.fmtBytes(installedSize))}</small></div></div>
       </div>
       <div class="component-list">
@@ -311,7 +311,7 @@
               <span class="comp-name">${esc(c.name || c.id)}</span>
               <span class="comp-id">${esc(c.id)}</span>
               ${statusBadge}
-              ${c.localAvailable ? '<span class="badge accent">本地已有组件包</span>' : '<span class="badge warn">缺少本地包</span>'}
+              ${c.localAvailable ? '<span class="badge accent">本地已有组件包</span>' : ((c.downloadable || c.localAvailable) ? '<span class="badge accent">Release 资产可下载</span>' : '<span class="badge warn">缺少组件包</span>')}
               ${c.forceUpdate ? '<span class="badge warn">强制更新</span>' : ''}
             </div>
             <div class="comp-desc">${esc(c.description || '')}</div>
@@ -321,8 +321,8 @@
           <div class="comp-side">
             <span class="comp-size">${esc(SB.fmtBytes(c.size))}</span>
             <div class="comp-actions">
-              ${c.installed ? '' : `<button class="btn primary sm" data-comp-act="install" data-id="${esc(c.id)}" ${busy || !c.localAvailable ? 'disabled' : ''}>${busy ? '<span class="spinner"></span> 安装中' : '安装到本地'}</button>`}
-              ${c.installed && c.status === 'outdated' && c.localAvailable ? `<button class="btn primary sm" data-comp-act="install" data-id="${esc(c.id)}" ${busy ? 'disabled' : ''}>更新</button>` : ''}
+              ${c.installed ? '' : `<button class="btn primary sm" data-comp-act="install" data-id="${esc(c.id)}" ${busy || !(c.downloadable || c.localAvailable) ? 'disabled' : ''}>${busy ? '<span class="spinner"></span> 安装中' : '安装到本地'}</button>`}
+              ${c.installed && c.status === 'outdated' && (c.downloadable || c.localAvailable) ? `<button class="btn primary sm" data-comp-act="install" data-id="${esc(c.id)}" ${busy ? 'disabled' : ''}>更新</button>` : ''}
               ${c.installed ? `<button class="btn ghost sm" data-comp-act="reveal" data-id="${esc(c.id)}">打开位置</button>` : ''}
               ${c.installed ? `<button class="btn danger sm" data-comp-act="uninstall" data-id="${esc(c.id)}" ${busy ? 'disabled' : ''}>卸载</button>` : ''}
             </div>

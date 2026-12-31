@@ -3,8 +3,8 @@
 /**
  * 星匣工具箱 · 组件管理器
  *
- * 组件包已随软件下载到本地（<resources>/components/packages），这里负责：
- *  - 管理本地组件目录 components/catalog.json
+ * 组件目录 components/catalog.json 随软件打包；组件包不再随安装包分发：
+ *  - 优先使用本地缓存（<resources>/components/packages），不存在时从 GitHub Release（components-v1）资产按需下载并校验 sha256
  *  - 把组件安装到插件通用的 userData/tools 目录，并维护 registry.json（与插件 kit 约定一致）
  *  - 启动一个只监听 127.0.0.1 的本地组件市场服务，兼容插件 kit 的 tools.install()/list()/status()
  *
@@ -25,6 +25,8 @@ const PLATFORM = 'win32-x64';
 const NAME_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const VERSION_RE = /^\d+\.\d+\.\d+$/;
 const KEEP_VERSIONS = 2;
+const COMPONENTS_REPO = process.env.STARBOX_COMPONENTS_REPO || 'zhixiaotx/StarBox';
+const COMPONENTS_TAG = process.env.STARBOX_COMPONENTS_TAG || 'components-v1';
 
 function compareVersion(a, b) {
   const pa = String(a || '0').split(/[.\-+]/).map((n) => Number(n) || 0);
@@ -123,6 +125,12 @@ class ComponentManager extends EventEmitter {
         }
         const file = this._packagePath(entry);
         if (!file || !fs.existsSync(file)) {
+          const releaseUrl = this._releaseAssetUrl(id, entry);
+          if (releaseUrl) {
+            res.writeHead(302, { Location: releaseUrl, 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
+            res.end();
+            return;
+          }
           this._sendJson(res, 404, { success: false, error: '本地组件包不存在' });
           return;
         }
@@ -199,10 +207,17 @@ class ComponentManager extends EventEmitter {
 
   _packagePath(entry) {
     if (!entry || !entry.package) return '';
+    if (/^https?:\/\//i.test(String(entry.package))) return '';
     const root = path.resolve(this.componentsDir);
     const file = path.resolve(root, entry.package);
     if (!file.startsWith(root + path.sep)) return '';
     return file;
+  }
+
+  _releaseAssetUrl(id, entry) {
+    if (!entry || !entry.version || !entry.executable) return '';
+    const asset = `${id}-${entry.version}-${entry.executable}`;
+    return `https://github.com/${COMPONENTS_REPO}/releases/download/${encodeURIComponent(COMPONENTS_TAG)}/${encodeURIComponent(asset)}`;
   }
 
   readRegistry() {
@@ -276,6 +291,7 @@ class ComponentManager extends EventEmitter {
       const latest = this._findVersion(c.id, '');
       const installed = this.findInstalled(c.id);
       const pkgExists = !!(latest && this._packagePath(latest) && fs.existsSync(this._packagePath(latest)));
+      const releaseUrl = latest ? this._releaseAssetUrl(c.id, latest) : '';
       let status = 'available';
       if (installed) status = latest && compareVersion(latest.version, installed.version) > 0 ? 'outdated' : 'installed';
       out.push({
@@ -293,6 +309,8 @@ class ComponentManager extends EventEmitter {
         sha256: latest ? latest.sha256 : '',
         package: latest ? latest.package : '',
         localAvailable: pkgExists,
+        downloadable: pkgExists || !!releaseUrl,
+        releaseUrl,
         installed: !!installed,
         installedVersion: installed ? installed.version : '',
         installedPath: installed ? installed.path : '',
@@ -321,6 +339,8 @@ class ComponentManager extends EventEmitter {
         sha256: installed.sha256 || '',
         package: '',
         localAvailable: false,
+        downloadable: false,
+        releaseUrl: '',
         installed: true,
         installedVersion: installed.version,
         installedPath: installed.path,
@@ -346,6 +366,8 @@ class ComponentManager extends EventEmitter {
     const installed = this.findInstalled(name);
     const latest = this._findVersion(name, '');
     const pkgExists = !!(latest && this._packagePath(latest) && fs.existsSync(this._packagePath(latest)));
+    const releaseUrl = latest ? this._releaseAssetUrl(name, latest) : '';
+    const canInstall = pkgExists || !!releaseUrl;
     let state = installed ? 'ready' : 'missing';
     if (installed && latest && compareVersion(latest.version, installed.version) > 0) state = 'outdated';
     return {
@@ -355,8 +377,9 @@ class ComponentManager extends EventEmitter {
       latestVersion: latest ? latest.version : '',
       path: installed ? installed.path : '',
       executable: installed ? installed.executable : (latest ? latest.executable : `${name}.exe`),
-      canInstall: pkgExists,
-      error: latest ? (pkgExists ? '' : '本地组件包缺失') : '组件目录中没有这个组件'
+      canInstall,
+      source: pkgExists ? 'local' : (releaseUrl ? 'release' : ''),
+      error: latest ? (canInstall ? '' : '组件下载地址不可用') : '组件目录中没有这个组件'
     };
   }
 
@@ -444,41 +467,49 @@ class ComponentManager extends EventEmitter {
     void existingValid;
 
     const packageFile = this._packagePath(entry);
-    if (!packageFile || !fs.existsSync(packageFile)) {
-      throw new Error('本地组件包不存在，请先运行 scripts/fetch-components.mjs 下载组件');
+    const localPackage = !!(packageFile && fs.existsSync(packageFile));
+    const releaseUrl = this._releaseAssetUrl(id, entry);
+    if (!localPackage && !releaseUrl) {
+      throw new Error('组件包不存在且无法从 Release 资产下载');
     }
-    const totalSize = fs.statSync(packageFile).size;
+    const totalSize = localPackage ? fs.statSync(packageFile).size : (Number(entry.size) || 0);
     const versionDir = path.join(this.toolsRoot, id, String(entry.version));
     const platDir = path.join(versionDir, PLATFORM);
     const finalPath = path.join(platDir, executable);
     fs.mkdirSync(platDir, { recursive: true });
     const tmpPath = path.join(platDir, `.${executable}.${process.pid}.${Date.now()}.download`);
 
-    report(0, totalSize, 0, `正在安装 ${component.name || id} v${entry.version}…`);
+    report(0, totalSize, 0, localPackage ? `正在安装 ${component.name || id} v${entry.version}…` : `正在从 Release 资产下载 ${component.name || id} v${entry.version}…`);
     const expectedSha = String(entry.sha256 || '').toLowerCase();
     const hash = crypto.createHash('sha256');
-    await new Promise((resolve, reject) => {
-      const input = fs.createReadStream(packageFile);
-      const output = fs.createWriteStream(tmpPath);
-      let received = 0;
-      let lastReport = 0;
-      input.on('data', (chunk) => {
-        hash.update(chunk);
-        received += chunk.length;
-        const now = Date.now();
-        if (now - lastReport > 150) {
-          lastReport = now;
-          report(received, totalSize, totalSize ? (received / totalSize) * 100 : 0, `正在解压安装 ${component.name || id}…`);
-        }
-      });
-      input.on('error', reject);
-      output.on('error', reject);
-      output.on('finish', resolve);
-      input.pipe(output);
-    }).catch((err) => {
+    try {
+      if (localPackage) {
+        await new Promise((resolve, reject) => {
+          const input = fs.createReadStream(packageFile);
+          const output = fs.createWriteStream(tmpPath);
+          let received = 0;
+          let lastReport = 0;
+          input.on('data', (chunk) => {
+            hash.update(chunk);
+            received += chunk.length;
+            const now = Date.now();
+            if (now - lastReport > 150) {
+              lastReport = now;
+              report(received, totalSize, totalSize ? (received / totalSize) * 100 : 0, `正在解压安装 ${component.name || id}…`);
+            }
+          });
+          input.on('error', reject);
+          output.on('error', reject);
+          output.on('finish', resolve);
+          input.pipe(output);
+        });
+      } else {
+        await this._downloadRemotePackage(releaseUrl, tmpPath, totalSize, hash, report, component, entry, id);
+      }
+    } catch (err) {
       try { fs.rmSync(tmpPath, { force: true }); } catch (e) { /* ignore */ }
       throw err;
-    });
+    }
 
     const actualSha = hash.digest('hex');
     if (expectedSha && actualSha !== expectedSha) {
@@ -515,6 +546,37 @@ class ComponentManager extends EventEmitter {
     report(record.size, record.size, 100, `${component.name || id} 安装完成`);
     this.emit('change');
     return record;
+  }
+
+  async _downloadRemotePackage(url, tmpPath, fallbackTotal, hash, report, component, entry, id) {
+    const res = await fetch(url, { redirect: 'follow', headers: { 'User-Agent': 'starbox-desktop/1.0' } });
+    if (!res.ok || !res.body) throw new Error(`下载组件包失败：HTTP ${res.status}`);
+    const total = Number(res.headers.get('content-length') || 0) || fallbackTotal || 0;
+    const output = fs.createWriteStream(tmpPath);
+    const reader = res.body.getReader();
+    let received = 0;
+    let lastReport = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const buf = Buffer.from(value);
+        hash.update(buf);
+        received += buf.length;
+        if (!output.write(buf)) await new Promise((resolve) => output.once('drain', resolve));
+        const now = Date.now();
+        if (now - lastReport > 150) {
+          lastReport = now;
+          report(received, total, total ? (received / total) * 100 : 0, `正在下载 ${component.name || id} v${entry.version}…`);
+        }
+      }
+      await new Promise((resolve, reject) => output.end((err) => (err ? reject(err) : resolve())));
+    } catch (err) {
+      try { output.destroy(); } catch (e) { /* ignore */ }
+      throw err;
+    }
+    if (!received) throw new Error('组件包下载为空');
+    return received;
   }
 
   _cleanupVersions(id, keepVersion) {

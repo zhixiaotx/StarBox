@@ -82,17 +82,29 @@ jobs:
         with:
           node-version: 24
 
-      - name: Download component packages from Release assets
-        run: node scripts/fetch-components-from-release.mjs
-
-      - name: Assemble static web site (PWA + market + components)
+      - name: Assemble static web site (PWA + market + components catalog)
         run: |
           rm -rf web_dist
           mkdir -p web_dist/market web_dist/components
           cp -r apps/web/. web_dist/
           rm -f web_dist/server.mjs
           cp -r plugins/catalog.json plugins/icons plugins/zpk web_dist/market/
-          cp -r components/catalog.json components/packages web_dist/components/
+          cp components/catalog.json web_dist/components/catalog.json
+          # 构建产物不打包组件包：把组件下载地址改写为 components-v1 Release 资产直链
+          node -e '
+            const fs = require("fs");
+            const file = "web_dist/components/catalog.json";
+            const catalog = JSON.parse(fs.readFileSync(file, "utf8"));
+            const repo = process.env.GITHUB_REPOSITORY || "zhixiaotx/StarBox";
+            const tag = process.env.STARBOX_COMPONENTS_TAG || "components-v1";
+            const assetUrl = (id, v) => `https://github.com/${repo}/releases/download/${tag}/${id}-${v.version}-${v.executable}`;
+            for (const component of catalog.components || []) {
+              for (const ver of component.versions || []) ver.package = assetUrl(component.id, ver);
+              if (component.latest && component.latest.version) component.latest.package = assetUrl(component.id, component.latest);
+            }
+            fs.writeFileSync(file, JSON.stringify(catalog, null, 2) + "\n");
+            console.log("组件目录已改写为 Release 资产地址：", (catalog.components || []).length, "个组件");
+          '
           echo "${{ needs.prepare-version.outputs.version }}" > web_dist/version.txt
           touch web_dist/.nojekyll
           du -sh web_dist
@@ -122,9 +134,6 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 24
-
-      - name: Download component packages from Release assets
-        run: node scripts/fetch-components-from-release.mjs
 
       - name: Install Electron runtime and rcedit
         shell: pwsh
@@ -321,7 +330,7 @@ jobs:
           ${COMMIT_LOG}
 
           ### 📦 全平台安装包说明
-          1. **Windows 64位便携免安装版**：下载 \`starbox-${VERSION}-windows-x64-portable.zip\`，解压后运行 \`星匣工具箱.exe\`。已内置 282 个插件与 5 个本地运行组件（FFmpeg / yt-dlp / QuickJS / 红果解码器 / Sandboxie-Plus），离线可用。
+          1. **Windows 64位便携免安装版**：下载 \`starbox-${VERSION}-windows-x64-portable.zip\`，解压后运行 \`星匣工具箱.exe\`。已内置 282 个插件；5 个运行组件（FFmpeg / yt-dlp / QuickJS / 红果解码器 / Sandboxie-Plus）不随安装包分发，可在组件中心按需从 \`components-v1\` Release 资产下载并校验 sha256 后安装。
           2. **Android 安卓手机/平板**：下载 \`starbox-${VERSION}-android.apk\` 安装即可。包含首页、账号工作台、插件中心、组件中心、下载中心、应用中心、10 个本地工具、个人中心、社区聊天室、公告与反馈、设置与诊断。
           3. **网页端 PWA**：访问上方 GitHub Pages 地址，支持安装到桌面/主屏幕与离线缓存；也可在本地执行 \`node apps/web/server.mjs\` 使用完整本地服务器。
 

@@ -101,12 +101,15 @@ function main() {
   }
   copyDir(PLUGINS, path.join(resDir, 'plugins'));
 
-  // 本地组件包（FFmpeg / yt-dlp / QuickJS 等）
+  // 只打包组件目录 catalog.json；组件包不随安装包分发，由组件中心按需从 Release 资产下载并校验
   const componentsDir = path.join(ROOT, 'components');
+  const componentsDest = path.join(resDir, 'components');
   if (fs.existsSync(path.join(componentsDir, 'catalog.json'))) {
-    copyDir(componentsDir, path.join(resDir, 'components'));
+    fs.mkdirSync(componentsDest, { recursive: true });
+    fs.copyFileSync(path.join(componentsDir, 'catalog.json'), path.join(componentsDest, 'catalog.json'));
+    console.log('已打包 components/catalog.json（组件包不随安装包分发，安装时从 Release 资产按需下载）');
   } else {
-    console.warn('未找到 components/catalog.json，已跳过本地组件打包（可运行 node scripts/fetch-components-from-release.mjs 获取组件包）');
+    console.warn('未找到 components/catalog.json，已跳过组件目录打包');
   }
 
   // 可执行文件改名
